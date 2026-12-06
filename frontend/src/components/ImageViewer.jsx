@@ -14,6 +14,7 @@ export default function ImageViewer({
   const [viewMode, setViewMode] = useState('split'); // 'split' or 'side-by-side'
   const [zoomLevel, setZoomLevel] = useState(1);
   const [coords, setCoords] = useState(null);
+  const [imgDims, setImgDims] = useState({ width: 512, height: 512 });
   const [isFullscreen, setIsFullscreen] = useState(false);
   const canvasRef = useRef(null);
 
@@ -58,9 +59,16 @@ export default function ImageViewer({
     const rect = canvasRef.current.getBoundingClientRect();
     const xPct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const yPct = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    const pxX = Math.round(xPct * 512);
-    const pxY = Math.round(yPct * 512);
+    const pxX = Math.round(xPct * (imgDims.width || 512));
+    const pxY = Math.round(yPct * (imgDims.height || 512));
     setCoords({ x: pxX, y: pxY });
+  };
+
+  const handleImageLoad = (e) => {
+    const { naturalWidth, naturalHeight } = e.target;
+    if (naturalWidth && naturalHeight) {
+      setImgDims({ width: naturalWidth, height: naturalHeight });
+    }
   };
 
   const handleMouseLeave = () => {
@@ -230,6 +238,8 @@ export default function ImageViewer({
             <Crosshair className="w-3 h-3 text-cyan-400 animate-spin-slow" />
             <span>Grid: [{coords.x}, {coords.y}]</span>
             <span className="text-slate-500">|</span>
+            <span className="text-slate-300">{imgDims.width}×{imgDims.height}px</span>
+            <span className="text-slate-500">|</span>
             <span className="text-emerald-400">GSD: 2.5m</span>
           </div>
         )}
@@ -247,6 +257,7 @@ export default function ImageViewer({
                 <img
                   src={currentImg1}
                   alt="Primary Modality"
+                  onLoad={handleImageLoad}
                   className="absolute inset-0 w-full h-full object-contain"
                 />
                 <div
@@ -293,7 +304,7 @@ export default function ImageViewer({
               /* Side-by-Side Dual View */
               <div className="grid grid-cols-2 w-full h-full gap-2 p-2">
                 <div className="relative rounded-lg overflow-hidden border border-slate-800 bg-slate-900/50">
-                  <img src={currentImg1} alt="Left" className="w-full h-full object-contain" />
+                  <img src={currentImg1} alt="Left" onLoad={handleImageLoad} className="w-full h-full object-contain" />
                   <span className="absolute bottom-2 left-2 bg-slate-900/90 text-cyan-300 text-[10px] font-mono px-2 py-0.5 rounded">
                     Primary Modality
                   </span>
@@ -310,7 +321,7 @@ export default function ImageViewer({
             /* Single Image Full Canvas */
             <div className="relative w-full h-full flex items-center justify-center p-2">
               {currentImg1 ? (
-                <img src={currentImg1} alt="Remote Sensing Image" className="w-full h-full object-contain rounded-lg" />
+                <img src={currentImg1} alt="Remote Sensing Image" onLoad={handleImageLoad} className="w-full h-full object-contain rounded-lg" />
               ) : (
                 <p className="text-xs text-slate-500">No image loaded.</p>
               )}

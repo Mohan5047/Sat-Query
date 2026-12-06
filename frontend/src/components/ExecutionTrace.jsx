@@ -1,8 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Terminal, CheckCircle, Clock, ChevronDown, ChevronUp, Cpu, Server } from 'lucide-react';
 
-export default function ExecutionTrace({ executionTrace }) {
-  const [isExpanded, setIsExpanded] = useState(true);
+export default function ExecutionTrace({ executionTrace, autoExpand = true }) {
+  const [isExpanded, setIsExpanded] = useState(autoExpand);
+
+  useEffect(() => {
+    setIsExpanded(autoExpand);
+  }, [autoExpand, executionTrace?.session_id]);
 
   if (!executionTrace || !executionTrace.steps) return null;
 

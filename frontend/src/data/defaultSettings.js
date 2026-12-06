@@ -23,6 +23,7 @@ export const MISSION_PRESETS = [
       iou_threshold: 0.5,
       speckle_filter: 'none',
       sar_scale: 'db',
+      sar_bright_thresh_p: 75,
       coordinate_crosshair: true,
       trace_auto_expand: true
     }
@@ -46,6 +47,7 @@ export const MISSION_PRESETS = [
       iou_threshold: 0.6,
       speckle_filter: 'lee',
       sar_scale: 'db',
+      sar_bright_thresh_p: 70,
       coordinate_crosshair: true,
       trace_auto_expand: true
     }
@@ -69,6 +71,7 @@ export const MISSION_PRESETS = [
       iou_threshold: 0.4,
       speckle_filter: 'median',
       sar_scale: 'db',
+      sar_bright_thresh_p: 78,
       coordinate_crosshair: true,
       trace_auto_expand: true
     }
@@ -92,6 +95,7 @@ export const MISSION_PRESETS = [
       iou_threshold: 0.45,
       speckle_filter: 'frost',
       sar_scale: 'linear',
+      sar_bright_thresh_p: 80,
       coordinate_crosshair: true,
       trace_auto_expand: true
     }
@@ -115,6 +119,7 @@ export const MISSION_PRESETS = [
       iou_threshold: 0.35,
       speckle_filter: 'none',
       sar_scale: 'db',
+      sar_bright_thresh_p: 75,
       coordinate_crosshair: true,
       trace_auto_expand: true
     }

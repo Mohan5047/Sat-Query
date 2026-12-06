@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X, Settings, Cpu, Radio, RotateCcw, Check, Sparkles, Sliders,
   Layers, Crosshair, Palette, Target, Waves, Building2, TreePine, Satellite, ShieldCheck
@@ -12,12 +12,23 @@ export default function AdvancedSettingsModal({
   onUpdateSettings
 }) {
   const [activeTab, setActiveTab] = useState('presets'); // 'presets', 'agent', 'sar', 'change', 'grounding'
-  const [localSettings, setLocalSettings] = useState(settings || DEFAULT_ADVANCED_SETTINGS);
+  const [localSettings, setLocalSettings] = useState({
+    ...DEFAULT_ADVANCED_SETTINGS,
+    ...(settings || {})
+  });
+
+  useEffect(() => {
+    setLocalSettings({
+      ...DEFAULT_ADVANCED_SETTINGS,
+      ...(settings || {})
+    });
+  }, [settings, isOpen]);
 
   if (!isOpen) return null;
 
   const handlePresetSelect = (preset) => {
     const updated = {
+      ...DEFAULT_ADVANCED_SETTINGS,
       ...preset.settings,
       activePresetId: preset.id
     };
@@ -29,6 +40,16 @@ export default function AdvancedSettingsModal({
     const updated = {
       ...localSettings,
       [key]: value,
+      activePresetId: 'custom'
+    };
+    setLocalSettings(updated);
+    onUpdateSettings(updated);
+  };
+
+  const handleMultiFieldChange = (patch) => {
+    const updated = {
+      ...localSettings,
+      ...patch,
       activePresetId: 'custom'
     };
     setLocalSettings(updated);
@@ -320,8 +341,10 @@ export default function AdvancedSettingsModal({
                     onChange={(e) => {
                       const opt = Number(e.target.value) / 100;
                       const sar = 1.0 - opt;
-                      handleFieldChange('optical_weight', Number(opt.toFixed(2)));
-                      handleFieldChange('sar_weight', Number(sar.toFixed(2)));
+                      handleMultiFieldChange({
+                        optical_weight: Number(opt.toFixed(2)),
+                        sar_weight: Number(sar.toFixed(2))
+                      });
                     }}
                     className="w-full accent-cyan-400 cursor-pointer"
                   />
@@ -372,6 +395,29 @@ export default function AdvancedSettingsModal({
                       Linear Intensity
                     </button>
                   </div>
+                </div>
+              </div>
+
+              <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-2">
+                <div className="flex justify-between items-center">
+                  <div>
+                    <span className="font-bold text-slate-100 text-xs block">SAR Double-Bounce Threshold Percentile</span>
+                    <span className="text-slate-400 text-[11px]">Backscatter cutoff percentile for isolating structural built-up targets.</span>
+                  </div>
+                  <span className="font-mono text-indigo-400 font-bold">{localSettings.sar_bright_thresh_p ?? 75}th %</span>
+                </div>
+                <input
+                  type="range"
+                  min="55"
+                  max="92"
+                  value={localSettings.sar_bright_thresh_p ?? 75}
+                  onChange={(e) => handleFieldChange('sar_bright_thresh_p', Number(e.target.value))}
+                  className="w-full accent-indigo-400 cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] text-slate-500">
+                  <span>55% (Broad Built-up Recall)</span>
+                  <span>75% (Balanced)</span>
+                  <span>92% (Dense Urban Core Only)</span>
                 </div>
               </div>
             </div>
@@ -485,18 +531,29 @@ export default function AdvancedSettingsModal({
 
                 <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-3 flex flex-col justify-between">
                   <div>
-                    <span className="font-bold text-slate-100 text-xs block">Geospatial Coordinate Crosshair</span>
-                    <span className="text-slate-400 text-[11px]">Display live [X, Y] pixel coordinates when hovering over imagery.</span>
+                    <span className="font-bold text-slate-100 text-xs block">Interface HUD & Execution Trace</span>
+                    <span className="text-slate-400 text-[11px]">Control geospatial crosshair coordinates and automatic execution trace expansion.</span>
                   </div>
-                  <label className="flex items-center gap-2 cursor-pointer w-fit">
-                    <input
-                      type="checkbox"
-                      checked={localSettings.coordinate_crosshair}
-                      onChange={(e) => handleFieldChange('coordinate_crosshair', e.target.checked)}
-                      className="w-4 h-4 rounded accent-cyan-400 cursor-pointer"
-                    />
-                    <span className="text-xs font-semibold text-slate-200">Enable Interactive Coordinate Crosshair</span>
-                  </label>
+                  <div className="space-y-2.5">
+                    <label className="flex items-center gap-2 cursor-pointer w-fit">
+                      <input
+                        type="checkbox"
+                        checked={localSettings.coordinate_crosshair}
+                        onChange={(e) => handleFieldChange('coordinate_crosshair', e.target.checked)}
+                        className="w-4 h-4 rounded accent-cyan-400 cursor-pointer"
+                      />
+                      <span className="text-xs font-semibold text-slate-200">Interactive [X, Y] Coordinate Crosshair</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer w-fit">
+                      <input
+                        type="checkbox"
+                        checked={localSettings.trace_auto_expand !== false}
+                        onChange={(e) => handleFieldChange('trace_auto_expand', e.target.checked)}
+                        className="w-4 h-4 rounded accent-emerald-400 cursor-pointer"
+                      />
+                      <span className="text-xs font-semibold text-slate-200">Auto-Expand Auditable Execution Trace</span>
+                    </label>
+                  </div>
                 </div>
               </div>
             </div>

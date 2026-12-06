@@ -28,7 +28,7 @@ export default function App() {
   const [settings, setSettings] = useState(() => {
     try {
       const saved = localStorage.getItem('satquery_advanced_settings');
-      return saved ? JSON.parse(saved) : DEFAULT_ADVANCED_SETTINGS;
+      return saved ? { ...DEFAULT_ADVANCED_SETTINGS, ...JSON.parse(saved) } : DEFAULT_ADVANCED_SETTINGS;
     } catch (e) {
       return DEFAULT_ADVANCED_SETTINGS;
     }
@@ -197,7 +197,10 @@ export default function App() {
             <EvidenceViewer analysisResult={analysisResult} />
           </div>
           <div className="lg:col-span-6">
-            <ExecutionTrace executionTrace={analysisResult?.execution_trace} />
+            <ExecutionTrace
+              executionTrace={analysisResult?.execution_trace}
+              autoExpand={settings.trace_auto_expand !== false}
+            />
           </div>
         </div>
       </main>
