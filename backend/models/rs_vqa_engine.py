@@ -21,7 +21,8 @@ class RSVQAEngine:
         query: str,
         modality: str = "OPTICAL_RGB",
         metadata: Optional[Dict[str, Any]] = None,
-        min_confidence: float = 0.5
+        min_confidence: float = 0.5,
+        rs_backbone: str = "bigearthnet"
     ) -> Dict[str, Any]:
         """
         Interprets natural language query on the input remote sensing image and returns:
@@ -31,8 +32,8 @@ class RSVQAEngine:
         - evidence_tags: key remote sensing evidence extracted
         """
         q_lower = query.lower().strip()
-        landcover = self.domain_adapter.predict_landcover_distribution(img_array, modality)
-        features = self.domain_adapter.extract_features(img_array, modality)
+        landcover = self.domain_adapter.predict_landcover_distribution(img_array, modality, backbone=rs_backbone)
+        features = self.domain_adapter.extract_features(img_array, modality, backbone=rs_backbone)
         h, w = img_array.shape[:2]
         
         # Check dominant classes

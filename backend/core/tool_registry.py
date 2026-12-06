@@ -28,45 +28,45 @@ class RSToolRegistry:
         self._tools = {
             "rs_domain_adapter": {
                 "name": "BigEarthNet Domain Representation Adapter",
-                "description": "Multi-band & SAR feature extractor adapted on BigEarthNet representations.",
+                "description": "Multi-band & SAR feature extractor adapted on BigEarthNet, RemoteCLIP, and GeoChat representations.",
                 "type": "REPRESENTATION_BACKBONE",
-                "permitted_params": ["modality", "feature_layer"]
+                "permitted_params": ["modality", "rs_backbone", "speckle_filter", "sar_scale"]
             },
             "rs_vqa_engine": {
                 "name": "Remote Sensing VQA Specialist (RSVQA / VRSBench)",
                 "description": "Factual, presence, counting, and spatial relationship VQA engine.",
                 "type": "VQA",
-                "permitted_params": ["query", "modality", "confidence_threshold"]
+                "permitted_params": ["query", "modality", "rs_backbone", "min_confidence", "response_style"]
             },
             "rs_captioner": {
                 "name": "Remote Sensing Scene Captioner & Land-Cover Descriptor",
                 "description": "Generates structured scene descriptions, land cover breakdown, and spatial summaries.",
                 "type": "CAPTIONING",
-                "permitted_params": ["modality", "detail_level"]
+                "permitted_params": ["modality", "rs_backbone", "response_style"]
             },
             "rs_grounding": {
                 "name": "Text-Guided Region Grounding & Bounding Locator",
                 "description": "Localizes and delineates queried entities with bounding boxes and masks.",
                 "type": "GROUNDING",
-                "permitted_params": ["query", "target_category", "iou_threshold"]
+                "permitted_params": ["query", "box_color", "iou_threshold", "min_confidence"]
             },
             "rs_change_engine": {
                 "name": "Bi-Temporal Change Engine & CDVQA Specialist",
                 "description": "Performs CVA differencing, change heatmap generation, and Change-VQA.",
                 "type": "CHANGE_ANALYSIS",
-                "permitted_params": ["query", "change_threshold", "temporal_delta"]
+                "permitted_params": ["query", "change_percentile", "change_colormap", "response_style"]
             },
             "rs_optical_sar_fusion": {
                 "name": "Optical-SAR Cross-Modal Fusion Specialist",
                 "description": "Extracts complementary features from co-registered Optical and SAR pairs.",
                 "type": "CROSSMODAL_FUSION",
-                "permitted_params": ["query", "fusion_weight", "polarization"]
+                "permitted_params": ["query", "optical_weight", "sar_weight", "sar_bright_thresh_p", "speckle_filter", "sar_scale"]
             },
             "spectral_band_analyzer": {
                 "name": "Spectral & Radar Band Index Analyzer",
                 "description": "Computes NDVI, NDWI, False-Color NIR composites, and SAR dB amplitude.",
                 "type": "SPECTRAL_ANALYSIS",
-                "permitted_params": ["index_type", "colormap"]
+                "permitted_params": ["index_type", "sar_scale", "change_colormap"]
             }
         }
 

@@ -87,3 +87,31 @@ def test_advanced_settings_parameters(agent, sample_paths):
     assert res["execution_trace"]["key_parameters"]["threshold_percentile"] == 85
     assert res["execution_trace"]["key_parameters"]["colormap"] == "turbo"
 
+def test_backbone_style_and_case_insensitive_auto(agent, sample_paths):
+    # Lowercase 'auto' should still autonomously classify as SINGLE_CAPTION rather than literal 'auto'
+    res_sci = agent.process_query(
+        "Describe the land cover visible in this scene.",
+        sample_paths["optical"],
+        advanced_settings={
+            "forced_tool": "auto",
+            "rs_backbone": "remoteclip",
+            "response_style": "technical_scientific",
+            "speckle_filter": "lee",
+            "sar_scale": "db"
+        }
+    )
+    assert res_sci["task"] == "SINGLE_CAPTION"
+    assert "RemoteCLIP" in str(res_sci["execution_trace"]["selected_models"]) or "remoteclip" in str(res_sci["execution_trace"]["selected_models"])
+    assert "Sensor Telemetry:" in res_sci["text_response"]
+
+    res_exec = agent.process_query(
+        "Describe the land cover visible in this scene.",
+        sample_paths["optical"],
+        advanced_settings={
+            "forced_tool": "AUTO",
+            "rs_backbone": "geochat_vlm",
+            "response_style": "concise_executive"
+        }
+    )
+    assert res_exec["text_response"].startswith("Executive Brief:")
+

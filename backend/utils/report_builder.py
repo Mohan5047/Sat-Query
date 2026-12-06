@@ -144,6 +144,23 @@ class ReportBuilder:
             story.append(q_table)
             story.append(Spacer(1, 12))
             
+        # Configured Mission Settings / Parameters
+        key_params = trace.get("key_parameters", {})
+        if key_params:
+            story.append(Paragraph("<b>Active Engine & Sensor Settings:</b>", h2_style))
+            param_rows = [[Paragraph("<b>Setting Key</b>", bold_body_style), Paragraph("<b>Configured Value</b>", bold_body_style)]]
+            for k, v in list(key_params.items())[:14]:
+                param_rows.append([Paragraph(str(k).replace("_", " ").title(), body_style), Paragraph(str(v), body_style)])
+            p_table = Table(param_rows, colWidths=[200, 340])
+            p_table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#ecfeff")),
+                ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#a5f3fc")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cffafe")),
+                ("PADDING", (0, 0), (-1, -1), 5),
+            ]))
+            story.append(p_table)
+            story.append(Spacer(1, 12))
+
         # Auditable Execution Trace
         steps = trace.get("steps", [])
         if steps:

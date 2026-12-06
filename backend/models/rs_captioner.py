@@ -18,12 +18,18 @@ class RSCaptioner:
     def __init__(self, domain_adapter: Optional[RSDomainAdapter] = None):
         self.domain_adapter = domain_adapter or RSDomainAdapter()
 
-    def generate_caption(self, img_array: np.ndarray, modality: str = "OPTICAL_RGB", metadata: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def generate_caption(
+        self,
+        img_array: np.ndarray,
+        modality: str = "OPTICAL_RGB",
+        metadata: Optional[Dict[str, Any]] = None,
+        rs_backbone: str = "bigearthnet"
+    ) -> Dict[str, Any]:
         """
         Generates structured remote sensing description and summary for single image.
         """
-        landcover = self.domain_adapter.predict_landcover_distribution(img_array, modality)
-        features = self.domain_adapter.extract_features(img_array, modality)
+        landcover = self.domain_adapter.predict_landcover_distribution(img_array, modality, backbone=rs_backbone)
+        features = self.domain_adapter.extract_features(img_array, modality, backbone=rs_backbone)
         h, w = img_array.shape[:2]
         
         # Build natural language narrative
@@ -53,6 +59,7 @@ class RSCaptioner:
             "headline": caption_headline,
             "detailed_description": structure_desc,
             "land_cover_distribution": landcover,
+            "backbone": features.get("backbone_label", rs_backbone),
             "spatial_resolution": metadata.get("spatial_resolution_m", "2.5m Ground Sampling Distance") if metadata else "2.5m GSD",
             "crs": metadata.get("crs", "EPSG:4326") if metadata else "EPSG:4326",
             "confidence": 0.96

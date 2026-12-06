@@ -80,8 +80,13 @@ class SatQueryAgent:
         
         # Step 2: Query Interpretation & Task Classification (with Forced Tool Override support)
         t1 = time.time()
-        forced_tool = settings.get("forced_tool", "AUTO")
-        if forced_tool and forced_tool != "AUTO":
+        valid_tasks = {
+            TASK_SINGLE_VQA, TASK_SINGLE_CAPTION, TASK_SINGLE_GROUNDING,
+            TASK_BITEMPORAL_CHANGE, TASK_BITEMPORAL_CDVQA, TASK_CROSSMODAL_FUSION
+        }
+        raw_forced = str(settings.get("forced_tool") or "AUTO").strip().upper()
+        forced_tool = raw_forced if raw_forced in valid_tasks else "AUTO"
+        if forced_tool != "AUTO":
             classified_task = forced_tool
             routing_note = f"Task explicitly enforced by Advanced Settings: '{classified_task}'."
         else:
@@ -116,7 +121,8 @@ class SatQueryAgent:
         box_col = str(settings.get("box_color", "gold"))
         iou_thresh = float(settings.get("iou_threshold", 0.5))
         min_conf = float(settings.get("min_confidence", 0.85))
-        response_style = str(settings.get("response_style", "technical_scientific"))
+        rs_backbone = str(settings.get("rs_backbone", "bigearthnet")).lower()
+        response_style = str(settings.get("response_style", "technical_scientific")).lower()
 
         # Apply SAR preprocessing on single SAR imagery if requested
         if meta1.get("modality", "").startswith("SAR") or arr1.ndim == 2:
@@ -263,13 +269,16 @@ class SatQueryAgent:
         # ROUTE 4: SCENE CAPTIONING & DESCRIPTION
         elif classified_task == TASK_SINGLE_CAPTION:
             t_exec = time.time()
-            selected_models.append("RSCaptioner")
+            selected_models.append(f"RSCaptioner[{rs_backbone}]")
             key_parameters.update({
                 "description_granularity": "Multi-scale land-cover & infrastructure",
+                "rs_backbone": rs_backbone,
                 "response_style": response_style
             })
             
-            caption_res = self.registry.captioner.generate_caption(arr1, modality=meta1.get("modality", "OPTICAL_RGB"), metadata=meta1)
+            caption_res = self.registry.captioner.generate_caption(
+                arr1, modality=meta1.get("modality", "OPTICAL_RGB"), metadata=meta1, rs_backbone=rs_backbone
+            )
             
             quantitative_metrics["land_cover_distribution"] = caption_res["land_cover_distribution"]
             text_response = caption_res["caption"]
@@ -278,7 +287,7 @@ class SatQueryAgent:
             trace.add_step(
                 "SPECIALIST_EXECUTION",
                 "RSCaptioner",
-                "Generated structured remote sensing scene description and land-cover breakdown.",
+                f"Generated structured remote sensing scene description using {rs_backbone} backbone.",
                 parameters=key_parameters,
                 execution_time_ms=(time.time() - t_exec) * 1000
             )
@@ -286,10 +295,11 @@ class SatQueryAgent:
         # ROUTE 5: REMOTE SENSING VQA (RS-VQA)
         else:
             t_exec = time.time()
-            selected_models.append("RSVQAEngine")
+            selected_models.append(f"RSVQAEngine[{rs_backbone}]")
             key_parameters.update({
                 "vqa_benchmark": "RSVQA/VRSBench Standard",
                 "query": query,
+                "rs_backbone": rs_backbone,
                 "min_confidence": min_conf,
                 "response_style": response_style
             })
@@ -298,7 +308,8 @@ class SatQueryAgent:
                 arr1, query,
                 modality=meta1.get("modality", "OPTICAL_RGB"),
                 metadata=meta1,
-                min_confidence=min_conf
+                min_confidence=min_conf,
+                rs_backbone=rs_backbone
             )
             
             text_response = vqa_res["answer"]
@@ -311,10 +322,15 @@ class SatQueryAgent:
             trace.add_step(
                 "SPECIALIST_EXECUTION",
                 "RSVQAEngine",
-                f"Answered remote sensing visual question with confidence {confidence}.",
+                f"Answered remote sensing visual question via {rs_backbone} with confidence {confidence}.",
                 parameters=key_parameters,
                 execution_time_ms=(time.time() - t_exec) * 1000
             )
+
+        # Format narrative according to selected response_style setting
+        text_response = self._format_response_by_style(
+            text_response, response_style, meta1, rs_backbone, speckle_filter, sar_scale
+        )
             
         # Evaluate minimum confidence gate
         if confidence < min_conf:
@@ -336,6 +352,27 @@ class SatQueryAgent:
             execution_trace=execution_trace_data,
             min_confidence=min_conf
         )
+
+    @staticmethod
+    def _format_response_by_style(
+        text: str,
+        response_style: str,
+        meta1: Dict[str, Any],
+        backbone: str,
+        speckle_filter: str,
+        sar_scale: str
+    ) -> str:
+        """Shapes the textual answer according to response_style ('technical_scientific', 'standard', 'concise_executive')."""
+        style = (response_style or "technical_scientific").lower().strip()
+        if style == "concise_executive":
+            first_sentence = text.split(". ")[0].rstrip(".")
+            return f"Executive Brief: {first_sentence}."
+        elif style == "standard":
+            return text
+        else:
+            gsd = meta1.get("spatial_resolution_m", "2.5m")
+            crs = meta1.get("crs", "EPSG:4326").split(" ")[0]
+            return f"{text} [Sensor Telemetry: {meta1.get('modality', 'EO')} | CRS {crs} | GSD {gsd} | Backbone {backbone} | SAR {speckle_filter}/{sar_scale}]"
 
     def _classify_query_task(
         self,
