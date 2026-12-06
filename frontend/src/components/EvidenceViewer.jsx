@@ -27,12 +27,19 @@ export default function EvidenceViewer({ analysisResult }) {
           </h3>
         </div>
         
-        {/* Calibrated Confidence Badge */}
-        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-slate-700 text-xs font-semibold">
-          <span className="text-slate-400">Model Confidence:</span>
-          <span className={`font-mono ${conf >= 0.9 ? 'text-emerald-400' : 'text-amber-400'}`}>
-            {Math.round(conf * 100)}% ({analysisResult.confidence_level || 'High'})
-          </span>
+        {/* Calibrated Confidence Badge & Gate Status */}
+        <div className="flex items-center gap-2">
+          {analysisResult.confidence_gate_passed === false && (
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">
+              Below {Math.round((analysisResult.min_confidence || 0.85) * 100)}% Gate
+            </span>
+          )}
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-slate-700 text-xs font-semibold">
+            <span className="text-slate-400">Model Confidence:</span>
+            <span className={`font-mono ${analysisResult.confidence_gate_passed === false ? 'text-amber-400' : (conf >= 0.9 ? 'text-emerald-400' : 'text-cyan-400')}`}>
+              {Math.round(conf * 100)}% ({analysisResult.confidence_level || 'High'})
+            </span>
+          </div>
         </div>
       </div>
 

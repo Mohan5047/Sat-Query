@@ -50,3 +50,21 @@ def test_grounding_detections(optical_data):
     assert g_res["task"] == "SINGLE_GROUNDING"
     assert g_res["detections_count"] > 0
     assert "visual_evidence_overlay" in g_res
+
+def test_grounding_nms_and_confidence_gate(optical_data):
+    arr, _ = optical_data
+    grounder = RSGroundingEngine()
+    # Direct NMS unit check on overlapping boxes
+    sample_boxes = [
+        {"id": 1, "bbox": [10, 10, 100, 100], "confidence": 0.95},
+        {"id": 2, "bbox": [15, 15, 102, 102], "confidence": 0.88},  # High IoU overlap with #1
+        {"id": 3, "bbox": [200, 200, 260, 260], "confidence": 0.72}, # Filtered when min_confidence=0.85
+    ]
+    kept = grounder._apply_nms([b for b in sample_boxes if b["confidence"] >= 0.85], iou_threshold=0.5)
+    assert len(kept) == 1
+    assert kept[0]["confidence"] == 0.95
+
+    # Ultra-strict confidence gate (0.99) should suppress lower-confidence detections cleanly
+    strict_res = grounder.ground_query(arr, "Highlight the water body", min_confidence=0.99, iou_threshold=0.35)
+    assert strict_res["task"] == "SINGLE_GROUNDING"
+    assert all(d["confidence"] >= 0.99 for d in strict_res["detections"])

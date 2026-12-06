@@ -15,7 +15,14 @@ class RSVQAEngine:
     def __init__(self, domain_adapter: Optional[RSDomainAdapter] = None):
         self.domain_adapter = domain_adapter or RSDomainAdapter()
         
-    def answer_question(self, img_array: np.ndarray, query: str, modality: str = "OPTICAL_RGB", metadata: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def answer_question(
+        self,
+        img_array: np.ndarray,
+        query: str,
+        modality: str = "OPTICAL_RGB",
+        metadata: Optional[Dict[str, Any]] = None,
+        min_confidence: float = 0.5
+    ) -> Dict[str, Any]:
         """
         Interprets natural language query on the input remote sensing image and returns:
         - answer: concise, accurate factual answer
@@ -37,15 +44,20 @@ class RSVQAEngine:
         # 1. Count Queries ("how many", "count the", "number of")
         if any(kw in q_lower for kw in ["how many", "count the", "number of", "count of"]):
             target_entity = self._extract_target_entity(q_lower)
-            count, bboxes = self._estimate_object_count(target_entity, img_array)
-            ans = f"There are approximately {count} {target_entity} identified across the scene."
+            _, raw_bboxes = self._estimate_object_count(target_entity, img_array)
+            bboxes = [b for b in raw_bboxes if b.get("confidence", 0.0) >= float(min_confidence)]
+            for idx, b in enumerate(bboxes, start=1):
+                b["id"] = idx
+            count = len(bboxes)
+            ans = f"There are approximately {count} {target_entity} identified across the scene (confidence ≥ {float(min_confidence):.0%})."
+            avg_conf = round(float(np.mean([b["confidence"] for b in bboxes])), 2) if bboxes else 0.72
             return {
                 "task": "RS_VQA_COUNT",
                 "query": query,
                 "answer": ans,
                 "count": count,
                 "bounding_boxes": bboxes,
-                "confidence": 0.89,
+                "confidence": avg_conf,
                 "evidence_classes": landcover[:2]
             }
             

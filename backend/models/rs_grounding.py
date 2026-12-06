@@ -21,9 +21,18 @@ class RSGroundingEngine:
     def __init__(self):
         pass
 
-    def ground_query(self, img_array: np.ndarray, query: str, modality: str = "OPTICAL_RGB", box_color: str = "gold") -> Dict[str, Any]:
+    def ground_query(
+        self,
+        img_array: np.ndarray,
+        query: str,
+        modality: str = "OPTICAL_RGB",
+        box_color: str = "gold",
+        iou_threshold: float = 0.5,
+        min_confidence: float = 0.5
+    ) -> Dict[str, Any]:
         """
-        Grounds the natural language query into bounding boxes and spatial masks with configurable styling.
+        Grounds the natural language query into bounding boxes and spatial masks
+        with configurable styling, IoU NMS threshold, and minimum confidence filtering.
         """
         q_lower = query.lower().strip()
         h, w = img_array.shape[:2]
@@ -31,15 +40,27 @@ class RSGroundingEngine:
         # Target detection category
         target_name, category_type = self._parse_target_entity(q_lower)
         
-        # Generate segmentation mask based on spectral & spatial properties
-        mask, detections = self._detect_regions(img_array, category_type, h, w)
+        # Generate segmentation mask and candidate boxes based on spectral & spatial properties
+        mask, raw_detections = self._detect_regions(img_array, category_type, h, w)
+
+        # Apply minimum confidence filtering and IoU-based Non-Maximum Suppression
+        conf_gate = min(max(float(min_confidence), 0.0), 0.99)
+        iou_gate = min(max(float(iou_threshold), 0.05), 0.95)
+        filtered = [d for d in raw_detections if float(d.get("confidence", 0.0)) >= conf_gate]
+        detections = self._apply_nms(filtered, iou_gate)
         
         # Create visual overlay image with highlighted boundaries and bounding boxes
         overlay_b64 = self._create_overlay(img_array, detections, mask, target_name, box_color=box_color)
         mask_b64 = array_to_base64_png((mask * 255).astype(np.uint8))
         
         total_grounded_area_pct = round(float(np.sum(mask) / (h * w) * 100), 2)
+        top_conf = max([float(d["confidence"]) for d in detections], default=(0.82 if not raw_detections else max(float(d["confidence"]) for d in raw_detections)))
         
+        if detections:
+            summary = f"Successfully grounded '{target_name}' across {len(detections)} region(s) (IoU≤{iou_gate:.2f}, conf≥{conf_gate:.0%}), covering {total_grounded_area_pct}% of the image frame."
+        else:
+            summary = f"No '{target_name}' regions satisfied the strict confidence gate (≥{conf_gate:.0%}); raw mask covers {total_grounded_area_pct}% of the frame."
+
         return {
             "task": "SINGLE_GROUNDING",
             "query": query,
@@ -50,9 +71,36 @@ class RSGroundingEngine:
             "grounded_area_percentage": total_grounded_area_pct,
             "visual_evidence_overlay": overlay_b64,
             "binary_mask_b64": mask_b64,
-            "confidence": 0.95 if detections else 0.82,
-            "summary": f"Successfully grounded '{target_name}' across {len(detections)} primary region(s), covering {total_grounded_area_pct}% of the image frame."
+            "confidence": round(top_conf, 2),
+            "summary": summary
         }
+
+    @staticmethod
+    def _compute_iou(box_a: List[int], box_b: List[int]) -> float:
+        ax1, ay1, ax2, ay2 = box_a
+        bx1, by1, bx2, by2 = box_b
+        ix1, iy1 = max(ax1, bx1), max(ay1, by1)
+        ix2, iy2 = min(ax2, bx2), min(ay2, by2)
+        iw, ih = max(0, ix2 - ix1), max(0, iy2 - iy1)
+        inter = iw * ih
+        if inter <= 0:
+            return 0.0
+        area_a = max(0, ax2 - ax1) * max(0, ay2 - ay1)
+        area_b = max(0, bx2 - bx1) * max(0, by2 - by1)
+        union = area_a + area_b - inter
+        return float(inter / union) if union > 0 else 0.0
+
+    def _apply_nms(self, detections: List[Dict[str, Any]], iou_threshold: float) -> List[Dict[str, Any]]:
+        if not detections:
+            return []
+        ordered = sorted(detections, key=lambda d: d.get("confidence", 0.0), reverse=True)
+        kept: List[Dict[str, Any]] = []
+        for cand in ordered:
+            if all(self._compute_iou(cand["bbox"], k["bbox"]) <= iou_threshold for k in kept):
+                kept.append(dict(cand))
+        for idx, item in enumerate(kept, start=1):
+            item["id"] = idx
+        return kept
 
     def _parse_target_entity(self, q: str) -> Tuple[str, str]:
         if any(w in q for w in ["water", "lake", "river", "reservoir", "canal", "sea", "ocean", "pond", "water body"]):

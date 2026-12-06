@@ -114,6 +114,8 @@ class SatQueryAgent:
         speckle_filter = str(settings.get("speckle_filter", "none"))
         sar_scale = str(settings.get("sar_scale", "db"))
         box_col = str(settings.get("box_color", "gold"))
+        iou_thresh = float(settings.get("iou_threshold", 0.5))
+        min_conf = float(settings.get("min_confidence", 0.85))
         response_style = str(settings.get("response_style", "technical_scientific"))
 
         # Apply SAR preprocessing on single SAR imagery if requested
@@ -228,13 +230,16 @@ class SatQueryAgent:
             key_parameters.update({
                 "grounding_target": query,
                 "box_color": box_col,
-                "iou_threshold": float(settings.get("iou_threshold", 0.5))
+                "iou_threshold": iou_thresh,
+                "min_confidence": min_conf
             })
             
             grounding_res = self.registry.grounding_engine.ground_query(
                 arr1, query,
                 modality=meta1.get("modality", "OPTICAL_RGB"),
-                box_color=box_col
+                box_color=box_col,
+                iou_threshold=iou_thresh,
+                min_confidence=min_conf
             )
             
             visual_artifacts["visual_evidence_overlay"] = grounding_res["visual_evidence_overlay"]
@@ -285,10 +290,16 @@ class SatQueryAgent:
             key_parameters.update({
                 "vqa_benchmark": "RSVQA/VRSBench Standard",
                 "query": query,
+                "min_confidence": min_conf,
                 "response_style": response_style
             })
             
-            vqa_res = self.registry.vqa_engine.answer_question(arr1, query, modality=meta1.get("modality", "OPTICAL_RGB"), metadata=meta1)
+            vqa_res = self.registry.vqa_engine.answer_question(
+                arr1, query,
+                modality=meta1.get("modality", "OPTICAL_RGB"),
+                metadata=meta1,
+                min_confidence=min_conf
+            )
             
             text_response = vqa_res["answer"]
             confidence = vqa_res["confidence"]
@@ -305,6 +316,13 @@ class SatQueryAgent:
                 execution_time_ms=(time.time() - t_exec) * 1000
             )
             
+        # Evaluate minimum confidence gate
+        if confidence < min_conf:
+            text_response = (
+                f"[Confidence Gate Advisory: Output confidence {confidence:.0%} is below your configured {min_conf:.0%} threshold] "
+                + text_response
+            )
+
         # Step 4: Final Evidence Synthesis & Trace Finalization
         execution_trace_data = trace.finalize(classified_task, selected_models, key_parameters, confidence)
         
@@ -315,7 +333,8 @@ class SatQueryAgent:
             visual_artifacts=visual_artifacts,
             quantitative_metrics=quantitative_metrics,
             spatial_grounding=spatial_grounding,
-            execution_trace=execution_trace_data
+            execution_trace=execution_trace_data,
+            min_confidence=min_conf
         )
 
     def _classify_query_task(
