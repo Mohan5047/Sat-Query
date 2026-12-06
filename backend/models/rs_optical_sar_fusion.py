@@ -6,7 +6,7 @@ Adapted for Cartosat-2S / RISAT and Sentinel-1/Sentinel-2 joint remote-sensing t
 from typing import Dict, Any, List, Optional, Tuple
 import numpy as np
 from PIL import Image
-from backend.utils.geotiff_io import array_to_base64_png, normalize_to_rgb_uint8
+from backend.utils.geotiff_io import array_to_base64_png, normalize_to_rgb_uint8, preprocess_sar_array
 
 class RSOpticalSARFusionEngine:
     """
@@ -28,10 +28,13 @@ class RSOpticalSARFusionEngine:
         metadata: Optional[Dict[str, Any]] = None,
         optical_weight: float = 0.6,
         sar_weight: float = 0.4,
-        sar_bright_thresh_p: float = 75.0
+        sar_bright_thresh_p: float = 75.0,
+        speckle_filter: str = "none",
+        sar_scale: str = "db"
     ) -> Dict[str, Any]:
         """
-        Executes joint optical-SAR cross-modal analysis with configurable fusion ratio and radar sensitivity.
+        Executes joint optical-SAR cross-modal analysis with configurable fusion ratio,
+        speckle reduction filter ('none', 'lee', 'frost', 'median'), and amplitude scaling ('db', 'linear').
         """
         h1, w1 = optical_arr.shape[:2]
         h2, w2 = sar_arr.shape[:2]
@@ -41,13 +44,7 @@ class RSOpticalSARFusionEngine:
         sar_c = sar_arr[:target_h, :target_w]
         
         opt_rgb = normalize_to_rgb_uint8(opt_c)
-        sar_mono = sar_c.squeeze().astype(np.float32)
-        if sar_mono.ndim == 3:
-            sar_mono = sar_mono[:, :, 0]
-            
-        # Normalize SAR to [0, 1]
-        p2, p98 = np.percentile(sar_mono, (2, 98))
-        sar_norm = np.clip((sar_mono - p2) / (p98 - p2 + 1e-6), 0, 1)
+        _, sar_norm = preprocess_sar_array(sar_c, speckle_filter=speckle_filter, sar_scale=sar_scale)
         
         # 1. Cross-Modal Joint Feature Extraction
         r = opt_rgb[:, :, 0].astype(np.float32) / 255.0
@@ -94,8 +91,11 @@ class RSOpticalSARFusionEngine:
         thematic_b64 = array_to_base64_png(thematic_map)
         
         # 4. Synthesize Cross-Modal Natural Language Response
+        filter_label = speckle_filter.upper() if speckle_filter and speckle_filter != "none" else "RAW"
+        scale_label = "Logarithmic (dB)" if str(sar_scale).lower() == "db" else "Linear Intensity"
         explanation = (
-            f"Joint optical–SAR multimodal fusion successfully extracted complementary physical surface characteristics. "
+            f"Joint optical–SAR multimodal fusion ({filter_label} speckle filter, {scale_label} radar scale, {clamped_bright_p:.0f}th% double-bounce gate) "
+            f"successfully extracted complementary physical surface characteristics. "
             f"By combining optical spectral reflectance with SAR microwave backscatter geometry: "
             f"Built-up and structural infrastructure was isolated via high radar double-bounce return ({p_built_up}% coverage); "
             f"Water bodies and smooth hydrological reservoirs were delineated via radar specular reflection ({p_water}% coverage); "
@@ -114,8 +114,8 @@ class RSOpticalSARFusionEngine:
                 "soil_other_percentage": p_other
             },
             "complementary_insights": [
-                {"modality": "Optical", "contribution": "Spectral reflectance, land-cover color context, vegetation canopy index"},
-                {"modality": "SAR (Radar)", "contribution": "Surface roughness, double-bounce built-up enhancement, cloud/haze penetration, specular water mapping"}
+                {"modality": "Optical", "contribution": f"Spectral reflectance (weight {norm_w_opt:.2f}), land-cover color context, vegetation canopy index"},
+                {"modality": "SAR (Radar)", "contribution": f"Microwave roughness (weight {norm_w_sar:.2f}, {filter_label} filter, {scale_label}), double-bounce built-up enhancement, specular water mapping"}
             ],
             "answer": explanation,
             "confidence": 0.97,

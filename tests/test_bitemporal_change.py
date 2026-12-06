@@ -37,3 +37,34 @@ def test_optical_sar_fusion_engine():
     assert "thematic_map_b64" in res
     assert res["metrics"]["built_up_percentage"] > 0
     assert res["metrics"]["water_percentage"] > 0
+
+def test_optical_sar_speckle_and_scale():
+    opt_path = SAMPLE_DATA_DIR / "optical_sar_pairs" / "cartosat2s_optical_coreg.tif"
+    sar_path = SAMPLE_DATA_DIR / "optical_sar_pairs" / "risat1a_sar_coreg.tif"
+
+    opt_arr, _ = read_image_and_metadata(opt_path)
+    sar_arr, _ = read_image_and_metadata(sar_path)
+
+    engine = RSOpticalSARFusionEngine()
+    res_lee_db = engine.fuse_and_analyze(
+        opt_arr, sar_arr,
+        optical_weight=0.45, sar_weight=0.55,
+        sar_bright_thresh_p=70.0, speckle_filter="lee", sar_scale="db"
+    )
+    res_frost_lin = engine.fuse_and_analyze(
+        opt_arr, sar_arr,
+        optical_weight=0.75, sar_weight=0.25,
+        sar_bright_thresh_p=85.0, speckle_filter="frost", sar_scale="linear"
+    )
+    res_med = engine.fuse_and_analyze(
+        opt_arr, sar_arr,
+        speckle_filter="median", sar_scale="db"
+    )
+
+    assert "LEE speckle filter" in res_lee_db["answer"]
+    assert "Logarithmic (dB)" in res_lee_db["answer"]
+    assert "FROST speckle filter" in res_frost_lin["answer"]
+    assert "Linear Intensity" in res_frost_lin["answer"]
+    assert "MEDIAN speckle filter" in res_med["answer"]
+    # Threshold shift from 70th to 85th percentile should reduce built-up percentage
+    assert res_lee_db["metrics"]["built_up_percentage"] >= res_frost_lin["metrics"]["built_up_percentage"]

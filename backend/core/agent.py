@@ -17,7 +17,10 @@ from backend.core.validator import InputValidator
 from backend.core.tool_registry import RSToolRegistry
 from backend.core.trace import ExecutionTrace
 from backend.core.evidence import EvidenceSynthesizer
-from backend.utils.geotiff_io import read_image_and_metadata, compute_spectral_indices, array_to_base64_png, normalize_to_rgb_uint8
+from backend.utils.geotiff_io import (
+    read_image_and_metadata, compute_spectral_indices, array_to_base64_png,
+    normalize_to_rgb_uint8, preprocess_sar_array
+)
 
 class SatQueryAgent:
     """
@@ -102,10 +105,30 @@ class SatQueryAgent:
         confidence = 0.95
         text_response = ""
         
+        # Parse configurable advanced parameters early so SAR preprocessing applies uniformly
+        change_p = float(settings.get("change_percentile", 80.0))
+        change_cmap = str(settings.get("change_colormap", "inferno"))
+        opt_w = float(settings.get("optical_weight", 0.6))
+        sar_w = float(settings.get("sar_weight", 0.4))
+        sar_bright_p = float(settings.get("sar_bright_thresh_p", 75.0))
+        speckle_filter = str(settings.get("speckle_filter", "none"))
+        sar_scale = str(settings.get("sar_scale", "db"))
+        box_col = str(settings.get("box_color", "gold"))
+        response_style = str(settings.get("response_style", "technical_scientific"))
+
+        # Apply SAR preprocessing on single SAR imagery if requested
+        if meta1.get("modality", "").startswith("SAR") or arr1.ndim == 2:
+            _, sar_norm1 = preprocess_sar_array(arr1, speckle_filter=speckle_filter, sar_scale=sar_scale)
+            arr1 = (sar_norm1 * 255.0).astype(np.uint8)
+
         # Base RGB visualizer for Primary Image
         visual_artifacts["primary_rgb_b64"] = array_to_base64_png(normalize_to_rgb_uint8(arr1))
         if is_paired and arr2 is not None:
-            visual_artifacts["secondary_rgb_b64"] = array_to_base64_png(normalize_to_rgb_uint8(arr2))
+            if (meta2 and meta2.get("modality", "").startswith("SAR")) or pair_mode == "CROSSMODAL":
+                _, sar_norm2 = preprocess_sar_array(arr2, speckle_filter=speckle_filter, sar_scale=sar_scale)
+                visual_artifacts["secondary_rgb_b64"] = array_to_base64_png(normalize_to_rgb_uint8((sar_norm2 * 255.0).astype(np.uint8)))
+            else:
+                visual_artifacts["secondary_rgb_b64"] = array_to_base64_png(normalize_to_rgb_uint8(arr2))
             
         # Calculate Spectral / Radar Indices
         indices = compute_spectral_indices(arr1)
@@ -116,14 +139,6 @@ class SatQueryAgent:
             visual_artifacts["ndvi_b64"] = array_to_base64_png((cm.viridis(ndvi_norm)[:, :, :3] * 255).astype(np.uint8))
         if "FCC_NIR" in indices:
             visual_artifacts["fcc_nir_b64"] = array_to_base64_png(indices["FCC_NIR"])
-            
-        # Parse configurable advanced parameters
-        change_p = float(settings.get("change_percentile", 80.0))
-        change_cmap = str(settings.get("change_colormap", "inferno"))
-        opt_w = float(settings.get("optical_weight", 0.6))
-        sar_w = float(settings.get("sar_weight", 0.4))
-        box_col = str(settings.get("box_color", "gold"))
-        response_style = str(settings.get("response_style", "technical_scientific"))
 
         # ROUTE 1: BITEMPORAL CHANGE UNDERSTANDING & CDVQA
         if classified_task in [TASK_BITEMPORAL_CHANGE, TASK_BITEMPORAL_CDVQA]:
@@ -176,12 +191,19 @@ class SatQueryAgent:
                 key_parameters.update({
                     "fusion_method": "Multi-sensor Feature Fusion (Spectral + Microwave Backscatter)",
                     "optical_weight": opt_w,
-                    "sar_weight": sar_w
+                    "sar_weight": sar_w,
+                    "sar_bright_thresh_p": sar_bright_p,
+                    "speckle_filter": speckle_filter,
+                    "sar_scale": sar_scale
                 })
                 
                 fusion_res = self.registry.optical_sar_fusion.fuse_and_analyze(
                     arr1, arr2, query=query, metadata=meta1,
-                    optical_weight=opt_w, sar_weight=sar_w
+                    optical_weight=opt_w,
+                    sar_weight=sar_w,
+                    sar_bright_thresh_p=sar_bright_p,
+                    speckle_filter=speckle_filter,
+                    sar_scale=sar_scale
                 )
                 
                 visual_artifacts["fused_composite_b64"] = fusion_res["fused_composite_b64"]
@@ -194,7 +216,7 @@ class SatQueryAgent:
                 trace.add_step(
                     "SPECIALIST_EXECUTION",
                     "RSOpticalSARFusionEngine",
-                    f"Executed joint optical-SAR reasoning with custom weights (Opt: {opt_w}, SAR: {sar_w}).",
+                    f"Executed joint optical-SAR reasoning (Opt: {opt_w}, SAR: {sar_w}, filter: {speckle_filter}, scale: {sar_scale}, double-bounce p={sar_bright_p}).",
                     parameters=key_parameters,
                     execution_time_ms=(time.time() - t_exec) * 1000
                 )

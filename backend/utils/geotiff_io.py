@@ -182,6 +182,71 @@ def compute_spectral_indices(arr: np.ndarray) -> Dict[str, np.ndarray]:
         
     return indices
 
+def apply_sar_speckle_filter(sar_arr: np.ndarray, filter_type: str = "none") -> np.ndarray:
+    """
+    Applies spatial SAR speckle filtering ('none', 'lee', 'frost', 'median') over 3x3 neighborhoods.
+    """
+    sar = sar_arr.astype(np.float32)
+    mode = (filter_type or "none").lower().strip()
+    if mode not in {"lee", "frost", "median"} or sar.ndim != 2 or min(sar.shape) < 3:
+        return sar
+
+    padded = np.pad(sar, 1, mode="reflect")
+    windows = np.lib.stride_tricks.sliding_window_view(padded, (3, 3))
+
+    if mode == "median":
+        return np.median(windows, axis=(-2, -1)).astype(np.float32)
+
+    local_mean = np.mean(windows, axis=(-2, -1))
+    local_var = np.var(windows, axis=(-2, -1))
+
+    if mode == "lee":
+        noise_var = float(np.median(local_var))
+        weight = np.maximum(0.0, 1.0 - (noise_var / (local_var + 1e-6)))
+        return (local_mean + weight * (sar - local_mean)).astype(np.float32)
+
+    # Frost exponential damping filter based on local coefficient of variation
+    cv_sq = local_var / (local_mean ** 2 + 1e-6)
+    dist_kernel = np.array([
+        [1.414, 1.0, 1.414],
+        [1.0,   0.0, 1.0],
+        [1.414, 1.0, 1.414]
+    ], dtype=np.float32)
+    weights = np.exp(-cv_sq[:, :, None, None] * dist_kernel[None, None, :, :])
+    weights_sum = np.sum(weights, axis=(-2, -1), keepdims=True) + 1e-6
+    return np.sum(windows * (weights / weights_sum), axis=(-2, -1)).astype(np.float32)
+
+def preprocess_sar_array(
+    sar_arr: np.ndarray,
+    speckle_filter: str = "none",
+    sar_scale: str = "db"
+) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    Preprocesses a single-band SAR raster with spatial speckle reduction and amplitude scaling ('db' or 'linear').
+    Returns (scaled_array, normalized_01_array).
+    """
+    sar_mono = sar_arr.squeeze().astype(np.float32)
+    if sar_mono.ndim == 3:
+        sar_mono = sar_mono[:, :, 0]
+
+    filtered = apply_sar_speckle_filter(sar_mono, speckle_filter)
+
+    scale_mode = (sar_scale or "db").lower().strip()
+    if scale_mode == "db":
+        # Convert intensity/magnitude to logarithmic decibel scale
+        scaled = 10.0 * np.log10(np.maximum(filtered, 1e-4))
+    else:
+        scaled = filtered
+
+    p2, p98 = np.percentile(scaled, (2, 98))
+    if p98 > p2:
+        sar_norm = np.clip((scaled - p2) / (p98 - p2), 0.0, 1.0)
+    else:
+        s_min, s_max = float(np.min(scaled)), float(np.max(scaled))
+        sar_norm = np.clip((scaled - s_min) / (s_max - s_min + 1e-6), 0.0, 1.0)
+
+    return scaled.astype(np.float32), sar_norm.astype(np.float32)
+
 def array_to_base64_png(arr: np.ndarray) -> str:
     """Converts a numpy RGB or grayscale image to a Base64 data URL."""
     if arr.dtype != np.uint8:
