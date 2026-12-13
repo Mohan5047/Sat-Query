@@ -28,11 +28,14 @@ class RSGroundingEngine:
         modality: str = "OPTICAL_RGB",
         box_color: str = "gold",
         iou_threshold: float = 0.5,
-        min_confidence: float = 0.5
+        min_confidence: float = 0.5,
+        max_detections: int = 10,
+        bbox_thickness: int = 3,
+        show_labels: bool = True
     ) -> Dict[str, Any]:
         """
         Grounds the natural language query into bounding boxes and spatial masks
-        with configurable styling, IoU NMS threshold, and minimum confidence filtering.
+        with configurable styling, IoU NMS threshold, confidence filtering, and max detections cap.
         """
         q_lower = query.lower().strip()
         h, w = img_array.shape[:2]
@@ -43,14 +46,18 @@ class RSGroundingEngine:
         # Generate segmentation mask and candidate boxes based on spectral & spatial properties
         mask, raw_detections = self._detect_regions(img_array, category_type, h, w)
 
-        # Apply minimum confidence filtering and IoU-based Non-Maximum Suppression
+        # Apply minimum confidence filtering, IoU NMS, and max detections limit
         conf_gate = min(max(float(min_confidence), 0.0), 0.99)
         iou_gate = min(max(float(iou_threshold), 0.05), 0.95)
+        max_det = max(1, int(max_detections))
         filtered = [d for d in raw_detections if float(d.get("confidence", 0.0)) >= conf_gate]
-        detections = self._apply_nms(filtered, iou_gate)
+        detections = self._apply_nms(filtered, iou_gate)[:max_det]
         
         # Create visual overlay image with highlighted boundaries and bounding boxes
-        overlay_b64 = self._create_overlay(img_array, detections, mask, target_name, box_color=box_color)
+        overlay_b64 = self._create_overlay(
+            img_array, detections, mask, target_name,
+            box_color=box_color, thickness=bbox_thickness, show_labels=show_labels
+        )
         mask_b64 = array_to_base64_png((mask * 255).astype(np.uint8))
         
         total_grounded_area_pct = round(float(np.sum(mask) / (h * w) * 100), 2)
@@ -192,7 +199,16 @@ class RSGroundingEngine:
             
         return mask, detections
 
-    def _create_overlay(self, img: np.ndarray, detections: List[Dict[str, Any]], mask: np.ndarray, label: str, box_color: str = "gold") -> str:
+    def _create_overlay(
+        self,
+        img: np.ndarray,
+        detections: List[Dict[str, Any]],
+        mask: np.ndarray,
+        label: str,
+        box_color: str = "gold",
+        thickness: int = 3,
+        show_labels: bool = True
+    ) -> str:
         # Create RGB base
         if img.ndim == 2:
             base_rgb = np.stack([img, img, img], axis=-1)
@@ -220,15 +236,17 @@ class RSGroundingEngine:
         combined = Image.alpha_composite(pil_img, mask_overlay).convert("RGB")
         draw = ImageDraw.Draw(combined)
         
-        # Draw bounding boxes with selected styling
+        # Draw bounding boxes with selected styling & thickness
+        stroke = min(max(int(thickness), 1), 6)
         for det in detections:
             x1, y1, x2, y2 = det["bbox"]
-            for thickness in range(3):
-                draw.rectangle([x1 - thickness, y1 - thickness, x2 + thickness, y2 + thickness], outline=outline_rgb)
+            for t in range(stroke):
+                draw.rectangle([x1 - t, y1 - t, x2 + t, y2 + t], outline=outline_rgb)
             
-            # Label tag
-            tag = f"{label.split('/')[0].strip()} [{int(det['confidence']*100)}%]"
-            draw.rectangle([x1, max(0, y1 - 18), x1 + len(tag) * 7 + 8, y1], fill=outline_rgb)
-            draw.text((x1 + 4, max(0, y1 - 16)), tag, fill=(0, 0, 0))
+            # Optional label tag
+            if show_labels:
+                tag = f"{label.split('/')[0].strip()} [{int(det['confidence']*100)}%]"
+                draw.rectangle([x1, max(0, y1 - 18), x1 + len(tag) * 7 + 8, y1], fill=outline_rgb)
+                draw.text((x1 + 4, max(0, y1 - 16)), tag, fill=(0, 0, 0))
             
         return array_to_base64_png(np.array(combined))

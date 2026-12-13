@@ -233,16 +233,29 @@ export default function ImageViewer({
         )}
 
         {/* Live Coordinate Crosshair HUD */}
-        {coords && settings?.coordinate_crosshair !== false && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 bg-slate-900/90 backdrop-blur border border-cyan-500/40 text-[10px] font-mono px-3 py-1 rounded-full text-cyan-300 flex items-center gap-2 shadow-lg">
-            <Crosshair className="w-3 h-3 text-cyan-400 animate-spin-slow" />
-            <span>Grid: [{coords.x}, {coords.y}]</span>
-            <span className="text-slate-500">|</span>
-            <span className="text-slate-300">{imgDims.width}×{imgDims.height}px</span>
-            <span className="text-slate-500">|</span>
-            <span className="text-emerald-400">GSD: 2.5m</span>
-          </div>
-        )}
+        {coords && settings?.coordinate_crosshair !== false && (() => {
+          const gsd = Number(settings?.gsd_meters ?? 2.5);
+          const coordFmt = settings?.coordinate_format || 'pixel';
+          const areaHa = ((imgDims.width * gsd * imgDims.height * gsd) / 10000).toFixed(1);
+          let coordText = `Grid: [${coords.x}, ${coords.y}] px`;
+          if (coordFmt === 'meters') {
+            coordText = `UTM: [${(coords.x * gsd).toFixed(1)}m, ${(coords.y * gsd).toFixed(1)}m]`;
+          } else if (coordFmt === 'latlon') {
+            const lat = (23.0225 - (coords.y * gsd) / 111320).toFixed(5);
+            const lon = (72.5714 + (coords.x * gsd) / (111320 * Math.cos((23.0225 * Math.PI) / 180))).toFixed(5);
+            coordText = `WGS84: [${lat}°N, ${lon}°E]`;
+          }
+          return (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 bg-slate-900/90 backdrop-blur border border-cyan-500/40 text-[10px] font-mono px-3 py-1 rounded-full text-cyan-300 flex items-center gap-2 shadow-lg whitespace-nowrap">
+              <Crosshair className="w-3 h-3 text-cyan-400 animate-spin-slow" />
+              <span>{coordText}</span>
+              <span className="text-slate-500">|</span>
+              <span className="text-slate-300">{imgDims.width}×{imgDims.height}px ({areaHa} ha)</span>
+              <span className="text-slate-500">|</span>
+              <span className="text-emerald-400">GSD: {gsd}m</span>
+            </div>
+          );
+        })()}
 
         {/* Scaled Visual Content Container */}
         <div

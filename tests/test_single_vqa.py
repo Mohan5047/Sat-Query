@@ -68,3 +68,11 @@ def test_grounding_nms_and_confidence_gate(optical_data):
     strict_res = grounder.ground_query(arr, "Highlight the water body", min_confidence=0.99, iou_threshold=0.35)
     assert strict_res["task"] == "SINGLE_GROUNDING"
     assert all(d["confidence"] >= 0.99 for d in strict_res["detections"])
+
+    # max_detections cap, custom thickness & hidden labels
+    capped = grounder.ground_query(
+        arr, "Highlight the water body",
+        min_confidence=0.5, max_detections=1, bbox_thickness=5, show_labels=False
+    )
+    assert capped["detections_count"] <= 1
+    assert "visual_evidence_overlay" in capped

@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X, Settings, Cpu, Radio, RotateCcw, Check, Sparkles, Sliders,
-  Layers, Crosshair, Palette, Target, Waves, Building2, TreePine, Satellite, ShieldCheck, Sun
+  Layers, Crosshair, Palette, Target, Waves, Building2, TreePine, Satellite, ShieldCheck, Sun,
+  Download, Upload
 } from 'lucide-react';
 import { MISSION_PRESETS, DEFAULT_ADVANCED_SETTINGS } from '../data/defaultSettings';
 
@@ -11,7 +12,9 @@ export default function AdvancedSettingsModal({
   settings,
   onUpdateSettings
 }) {
-  const [activeTab, setActiveTab] = useState('presets'); // 'presets', 'agent', 'sar', 'change', 'grounding'
+  const [activeTab, setActiveTab] = useState('presets'); // 'presets', 'agent', 'sar', 'change', 'grounding', 'radiometry'
+  const [importStatus, setImportStatus] = useState(null);
+  const fileInputRef = useRef(null);
   const [localSettings, setLocalSettings] = useState({
     ...DEFAULT_ADVANCED_SETTINGS,
     ...(settings || {})
@@ -59,6 +62,36 @@ export default function AdvancedSettingsModal({
   const handleReset = () => {
     setLocalSettings(DEFAULT_ADVANCED_SETTINGS);
     onUpdateSettings(DEFAULT_ADVANCED_SETTINGS);
+    setImportStatus('Defaults restored');
+  };
+
+  const handleExportProfile = () => {
+    const blob = new Blob([JSON.stringify(localSettings, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `satquery_profile_${localSettings.activePresetId || 'custom'}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportProfile = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.target.result);
+        const merged = { ...DEFAULT_ADVANCED_SETTINGS, ...parsed };
+        setLocalSettings(merged);
+        onUpdateSettings(merged);
+        setImportStatus('Profile imported successfully');
+      } catch (err) {
+        setImportStatus('Invalid JSON profile file');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
   const currentPresetName = MISSION_PRESETS.find(p => p.id === localSettings.activePresetId)?.name || 'Custom Configuration';
@@ -325,6 +358,25 @@ export default function AdvancedSettingsModal({
                     <span>99% (Strict)</span>
                   </div>
                 </div>
+              </div>
+
+              {/* Automatic Spectral & Footprint Enrichment */}
+              <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 flex items-center justify-between gap-4">
+                <div>
+                  <span className="font-bold text-slate-100 text-xs block">Auto-Spectral Index & Footprint Enrichment</span>
+                  <span className="text-slate-400 text-[11px]">
+                    Automatically compute NDVI/NDWI/SAR dB statistics and physical scene footprint (hectares) on every query.
+                  </span>
+                </div>
+                <label className="flex items-center gap-2 cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={localSettings.auto_spectral_enrichment !== false}
+                    onChange={(e) => handleFieldChange('auto_spectral_enrichment', e.target.checked)}
+                    className="w-4 h-4 rounded accent-cyan-400 cursor-pointer"
+                  />
+                  <span className="text-xs font-semibold text-cyan-300">Enabled</span>
+                </label>
               </div>
             </div>
           )}
@@ -687,7 +739,82 @@ export default function AdvancedSettingsModal({
                       />
                       <span className="text-xs font-semibold text-slate-200">Auto-Expand Auditable Execution Trace</span>
                     </label>
+                    <label className="flex items-center gap-2 cursor-pointer w-fit">
+                      <input
+                        type="checkbox"
+                        checked={localSettings.show_detection_labels !== false}
+                        onChange={(e) => handleFieldChange('show_detection_labels', e.target.checked)}
+                        className="w-4 h-4 rounded accent-amber-400 cursor-pointer"
+                      />
+                      <span className="text-xs font-semibold text-slate-200">Show Confidence Tags on Bounding Boxes</span>
+                    </label>
                   </div>
+                </div>
+              </div>
+
+              {/* Max Detections, BBox Thickness, GSD & Coordinate Format */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="font-bold text-slate-100 text-xs">Max Detections Cap</span>
+                    <span className="font-mono text-emerald-400 font-bold">{localSettings.max_detections ?? 10}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="1"
+                    max="25"
+                    value={localSettings.max_detections ?? 10}
+                    onChange={(e) => handleFieldChange('max_detections', Number(e.target.value))}
+                    className="w-full accent-emerald-400 cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-500">
+                    <span>Top 1</span>
+                    <span>10</span>
+                    <span>25 Max</span>
+                  </div>
+                </div>
+
+                <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-2">
+                  <span className="font-bold text-slate-100 text-xs block">BBox Stroke Width</span>
+                  <div className="grid grid-cols-4 gap-1.5 pt-1">
+                    {[1, 2, 3, 5].map((px) => (
+                      <button
+                        key={px}
+                        onClick={() => handleFieldChange('bbox_thickness', px)}
+                        className={`py-2 rounded-lg border text-xs font-mono font-bold transition ${
+                          Number(localSettings.bbox_thickness ?? 3) === px
+                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                            : 'bg-slate-950 text-slate-400 border-slate-800'
+                        }`}
+                      >
+                        {px}px
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-2">
+                  <span className="font-bold text-slate-100 text-xs block">Sensor GSD & Coord HUD</span>
+                  <select
+                    value={Number(localSettings.gsd_meters ?? 2.5)}
+                    onChange={(e) => handleFieldChange('gsd_meters', Number(e.target.value))}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-200 text-[11px] focus:outline-none focus:border-cyan-500"
+                  >
+                    <option value={0.65}>0.65m (Cartosat-2S HR)</option>
+                    <option value={1}>1.0m (Sub-meter Pan)</option>
+                    <option value={2.5}>2.5m (Cartosat Standard)</option>
+                    <option value={10}>10.0m (Sentinel-2 / BigEarthNet)</option>
+                    <option value={30}>30.0m (Landsat-8 OLI)</option>
+                  </select>
+                  <select
+                    value={localSettings.coordinate_format || 'pixel'}
+                    onChange={(e) => handleFieldChange('coordinate_format', e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-200 text-[11px] focus:outline-none focus:border-cyan-500"
+                  >
+                    <option value="pixel">Pixel Grid [X, Y]</option>
+                    <option value="meters">Ground Meters Offset [m]</option>
+                    <option value="latlon">WGS84 Approx [Lat°, Lon°]</option>
+                  </select>
                 </div>
               </div>
             </div>
@@ -775,14 +902,44 @@ export default function AdvancedSettingsModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-slate-800 bg-slate-900/80 flex items-center justify-between">
-          <button
-            onClick={handleReset}
-            className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition py-1 px-2 rounded hover:bg-slate-800"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Defaults</span>
-          </button>
+        <div className="px-6 py-3.5 border-t border-slate-800 bg-slate-900/80 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleReset}
+              className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition py-1.5 px-2.5 rounded-lg hover:bg-slate-800"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Defaults</span>
+            </button>
+
+            <button
+              onClick={handleExportProfile}
+              className="flex items-center gap-1.5 text-xs text-cyan-400 hover:text-cyan-300 transition py-1.5 px-2.5 rounded-lg bg-slate-950 border border-slate-800 hover:border-cyan-500/40"
+              title="Download active settings as JSON profile"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Profile</span>
+            </button>
+
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="flex items-center gap-1.5 text-xs text-emerald-400 hover:text-emerald-300 transition py-1.5 px-2.5 rounded-lg bg-slate-950 border border-slate-800 hover:border-emerald-500/40"
+              title="Load JSON settings profile"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Import Profile</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleImportProfile}
+              className="hidden"
+            />
+            {importStatus && (
+              <span className="text-[11px] font-mono text-cyan-300 px-2">{importStatus}</span>
+            )}
+          </div>
 
           <div className="flex items-center gap-2">
             <button

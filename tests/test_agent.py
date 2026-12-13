@@ -115,3 +115,21 @@ def test_backbone_style_and_case_insensitive_auto(agent, sample_paths):
     )
     assert res_exec["text_response"].startswith("Executive Brief:")
 
+def test_spectral_enrichment_and_gsd_footprint(agent, sample_paths):
+    res_on = agent.process_query(
+        "Describe the land cover.",
+        sample_paths["optical"],
+        advanced_settings={"auto_spectral_enrichment": True, "gsd_meters": 10.0, "spectral_colormap": "rdylgn"}
+    )
+    assert "scene_footprint_hectares" in res_on["quantitative_metrics"]
+    assert res_on["quantitative_metrics"]["scene_footprint_hectares"] > 0
+    assert "ndvi_b64" in res_on["visual_artifacts"]
+
+    res_off = agent.process_query(
+        "Describe the land cover.",
+        sample_paths["optical"],
+        advanced_settings={"auto_spectral_enrichment": False}
+    )
+    assert "scene_footprint_hectares" not in res_off["quantitative_metrics"]
+    assert "ndvi_b64" not in res_off["visual_artifacts"]
+

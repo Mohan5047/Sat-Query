@@ -32,6 +32,12 @@ export const MISSION_PRESETS = [
       contrast_stretch: 'percentile_2_98',
       gamma_correction: 1.0,
       spectral_colormap: 'viridis',
+      max_detections: 10,
+      bbox_thickness: 3,
+      show_detection_labels: true,
+      gsd_meters: 2.5,
+      coordinate_format: 'pixel',
+      auto_spectral_enrichment: true,
       coordinate_crosshair: true,
       trace_auto_expand: true
     }
@@ -64,6 +70,12 @@ export const MISSION_PRESETS = [
       contrast_stretch: 'histogram_eq',
       gamma_correction: 1.05,
       spectral_colormap: 'plasma',
+      max_detections: 12,
+      bbox_thickness: 3,
+      show_detection_labels: true,
+      gsd_meters: 1.0,
+      coordinate_format: 'meters',
+      auto_spectral_enrichment: true,
       coordinate_crosshair: true,
       trace_auto_expand: true
     }
@@ -96,6 +108,12 @@ export const MISSION_PRESETS = [
       contrast_stretch: 'minmax',
       gamma_correction: 1.15,
       spectral_colormap: 'spectral',
+      max_detections: 15,
+      bbox_thickness: 4,
+      show_detection_labels: true,
+      gsd_meters: 10.0,
+      coordinate_format: 'latlon',
+      auto_spectral_enrichment: true,
       coordinate_crosshair: true,
       trace_auto_expand: true
     }
@@ -128,6 +146,12 @@ export const MISSION_PRESETS = [
       contrast_stretch: 'percentile_2_98',
       gamma_correction: 1.1,
       spectral_colormap: 'rdylgn',
+      max_detections: 10,
+      bbox_thickness: 2,
+      show_detection_labels: true,
+      gsd_meters: 10.0,
+      coordinate_format: 'meters',
+      auto_spectral_enrichment: true,
       coordinate_crosshair: true,
       trace_auto_expand: true
     }
@@ -160,6 +184,12 @@ export const MISSION_PRESETS = [
       contrast_stretch: 'histogram_eq',
       gamma_correction: 1.2,
       spectral_colormap: 'cividis',
+      max_detections: 20,
+      bbox_thickness: 2,
+      show_detection_labels: true,
+      gsd_meters: 0.65,
+      coordinate_format: 'pixel',
+      auto_spectral_enrichment: true,
       coordinate_crosshair: true,
       trace_auto_expand: true
     }

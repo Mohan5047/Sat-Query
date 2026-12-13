@@ -48,25 +48,25 @@ class RSToolRegistry:
                 "name": "Text-Guided Region Grounding & Bounding Locator",
                 "description": "Localizes and delineates queried entities with bounding boxes and masks.",
                 "type": "GROUNDING",
-                "permitted_params": ["query", "box_color", "iou_threshold", "min_confidence"]
+                "permitted_params": ["query", "box_color", "iou_threshold", "min_confidence", "max_detections", "bbox_thickness", "show_detection_labels"]
             },
             "rs_change_engine": {
                 "name": "Bi-Temporal Change Engine & CDVQA Specialist",
                 "description": "Performs CVA differencing, change heatmap generation, and Change-VQA.",
                 "type": "CHANGE_ANALYSIS",
-                "permitted_params": ["query", "change_percentile", "change_colormap", "response_style"]
+                "permitted_params": ["query", "change_percentile", "change_colormap", "change_method", "change_noise_kernel", "change_overlay_alpha", "response_style"]
             },
             "rs_optical_sar_fusion": {
                 "name": "Optical-SAR Cross-Modal Fusion Specialist",
                 "description": "Extracts complementary features from co-registered Optical and SAR pairs.",
                 "type": "CROSSMODAL_FUSION",
-                "permitted_params": ["query", "optical_weight", "sar_weight", "sar_bright_thresh_p", "speckle_filter", "sar_scale"]
+                "permitted_params": ["query", "optical_weight", "sar_weight", "sar_bright_thresh_p", "water_sar_percentile", "fusion_mode", "speckle_filter", "sar_scale"]
             },
             "spectral_band_analyzer": {
                 "name": "Spectral & Radar Band Index Analyzer",
                 "description": "Computes NDVI, NDWI, False-Color NIR composites, and SAR dB amplitude.",
                 "type": "SPECTRAL_ANALYSIS",
-                "permitted_params": ["index_type", "sar_scale", "change_colormap"]
+                "permitted_params": ["index_type", "sar_scale", "spectral_colormap", "contrast_stretch", "gamma_correction", "gsd_meters"]
             }
         }
 

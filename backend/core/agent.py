@@ -126,6 +126,11 @@ class SatQueryAgent:
         box_col = str(settings.get("box_color", "gold"))
         iou_thresh = float(settings.get("iou_threshold", 0.5))
         min_conf = float(settings.get("min_confidence", 0.85))
+        max_detections = int(settings.get("max_detections", 10))
+        bbox_thickness = int(settings.get("bbox_thickness", 3))
+        show_detection_labels = bool(settings.get("show_detection_labels", True))
+        gsd_meters = float(settings.get("gsd_meters", 2.5))
+        auto_spectral_enrichment = bool(settings.get("auto_spectral_enrichment", True))
         rs_backbone = str(settings.get("rs_backbone", "bigearthnet")).lower()
         response_style = str(settings.get("response_style", "technical_scientific")).lower()
         contrast_stretch = str(settings.get("contrast_stretch", "percentile_2_98")).lower()
@@ -152,15 +157,34 @@ class SatQueryAgent:
                     normalize_to_rgb_uint8(arr2, contrast_stretch=contrast_stretch, gamma=gamma_correction)
                 )
             
-        # Calculate Spectral / Radar Indices
-        indices = compute_spectral_indices(arr1)
-        ndvi_key = "NDVI" if "NDVI" in indices else ("NDVI_APPROX" if "NDVI_APPROX" in indices else None)
-        if ndvi_key:
-            visual_artifacts["ndvi_b64"] = array_to_base64_png(
-                render_spectral_colormap(indices[ndvi_key], colormap=spectral_cmap)
+        # Calculate Spectral / Radar Indices & Optional Footprint Enrichment
+        if auto_spectral_enrichment:
+            t_spec = time.time()
+            indices = compute_spectral_indices(arr1)
+            ndvi_key = "NDVI" if "NDVI" in indices else ("NDVI_APPROX" if "NDVI_APPROX" in indices else None)
+            if ndvi_key:
+                visual_artifacts["ndvi_b64"] = array_to_base64_png(
+                    render_spectral_colormap(indices[ndvi_key], colormap=spectral_cmap)
+                )
+                quantitative_metrics["mean_ndvi"] = round(float(np.mean(indices[ndvi_key])), 3)
+            if "NDWI" in indices or "NDWI_APPROX" in indices:
+                ndwi_k = "NDWI" if "NDWI" in indices else "NDWI_APPROX"
+                quantitative_metrics["mean_ndwi"] = round(float(np.mean(indices[ndwi_k])), 3)
+            if "SAR_DB" in indices:
+                quantitative_metrics["sar_mean_db"] = round(float(np.mean(indices["SAR_DB"])), 2)
+            if "FCC_NIR" in indices:
+                visual_artifacts["fcc_nir_b64"] = array_to_base64_png(indices["FCC_NIR"])
+
+            h_px, w_px = arr1.shape[:2]
+            area_ha = round((h_px * gsd_meters * w_px * gsd_meters) / 10000.0, 2)
+            quantitative_metrics["scene_footprint_hectares"] = area_ha
+            trace.add_step(
+                "SPECTRAL_ENRICHMENT",
+                "SpectralBandAnalyzer",
+                f"Computed spectral indices ({spectral_cmap}) and {area_ha} ha footprint at {gsd_meters}m GSD.",
+                parameters={"gsd_meters": gsd_meters, "spectral_colormap": spectral_cmap, "contrast_stretch": contrast_stretch},
+                execution_time_ms=(time.time() - t_spec) * 1000
             )
-        if "FCC_NIR" in indices:
-            visual_artifacts["fcc_nir_b64"] = array_to_base64_png(indices["FCC_NIR"])
 
         # ROUTE 1: BITEMPORAL CHANGE UNDERSTANDING & CDVQA
         if classified_task in [TASK_BITEMPORAL_CHANGE, TASK_BITEMPORAL_CDVQA]:
@@ -259,7 +283,10 @@ class SatQueryAgent:
                 "grounding_target": query,
                 "box_color": box_col,
                 "iou_threshold": iou_thresh,
-                "min_confidence": min_conf
+                "min_confidence": min_conf,
+                "max_detections": max_detections,
+                "bbox_thickness": bbox_thickness,
+                "show_detection_labels": show_detection_labels
             })
             
             grounding_res = self.registry.grounding_engine.ground_query(
@@ -267,7 +294,10 @@ class SatQueryAgent:
                 modality=meta1.get("modality", "OPTICAL_RGB"),
                 box_color=box_col,
                 iou_threshold=iou_thresh,
-                min_confidence=min_conf
+                min_confidence=min_conf,
+                max_detections=max_detections,
+                bbox_thickness=bbox_thickness,
+                show_labels=show_detection_labels
             )
             
             visual_artifacts["visual_evidence_overlay"] = grounding_res["visual_evidence_overlay"]

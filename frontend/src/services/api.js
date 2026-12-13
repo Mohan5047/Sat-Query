@@ -98,10 +98,23 @@ function generateClientSimulationResponse(query, pairMode, preview1, preview2, a
   const optW = Number(advancedSettings.optical_weight ?? 0.6);
   const sarW = Number(advancedSettings.sar_weight ?? 0.4);
   const sarBrightP = Number(advancedSettings.sar_bright_thresh_p ?? 75);
+  const waterSarP = Number(advancedSettings.water_sar_percentile ?? 20);
+  const fusionMode = advancedSettings.fusion_mode || 'weighted_blend';
   const speckleFilter = advancedSettings.speckle_filter || 'none';
   const sarScale = advancedSettings.sar_scale || 'db';
   const boxColor = advancedSettings.box_color || 'gold';
   const iouThresh = Number(advancedSettings.iou_threshold ?? 0.5);
+  const maxDetections = Number(advancedSettings.max_detections ?? 10);
+  const bboxThickness = Number(advancedSettings.bbox_thickness ?? 3);
+  const showLabels = advancedSettings.show_detection_labels !== false;
+  const changeMethod = advancedSettings.change_method || 'cva_euclidean';
+  const changeKernel = Number(advancedSettings.change_noise_kernel ?? 3);
+  const gsdMeters = Number(advancedSettings.gsd_meters ?? 2.5);
+  const autoSpectral = advancedSettings.auto_spectral_enrichment !== false;
+  const contrastStretch = advancedSettings.contrast_stretch || 'percentile_2_98';
+  const gammaCorr = Number(advancedSettings.gamma_correction ?? 1.0);
+  const spectralCmap = advancedSettings.spectral_colormap || 'viridis';
+  const footprintHa = Number(((512 * gsdMeters * 512 * gsdMeters) / 10000).toFixed(2));
 
   const formatResponse = (text) => {
     if (responseStyle === 'concise_executive') {
@@ -109,7 +122,7 @@ function generateClientSimulationResponse(query, pairMode, preview1, preview2, a
       return `Executive Brief: ${first}.`;
     }
     if (responseStyle === 'standard') return text;
-    return `${text} [Telemetry: Backbone ${backbone} | SAR ${speckleFilter}/${sarScale} | MinConf ${Math.round(minConf * 100)}%]`;
+    return `${text} [Telemetry: GSD ${gsdMeters}m | Stretch ${contrastStretch} γ=${gammaCorr} | Backbone ${backbone} | SAR ${speckleFilter}/${sarScale} | MinConf ${Math.round(minConf * 100)}%]`;
   };
 
   let targetTask = forcedTool !== 'AUTO' ? forcedTool : null;
@@ -134,8 +147,8 @@ function generateClientSimulationResponse(query, pairMode, preview1, preview2, a
     const conf = 0.96;
 
     const rawAns = isBuiltUpQuery
-      ? `The built-up area has increased significantly between 2021 and 2024. Quantitative multi-temporal CVA (${changePercentile}th percentile, ${changeColormap} colormap) indicates ${simChangePct}% new construction and commercial development concentrated in the southeastern growth corridor.`
-      : `Between 2021 (T1) and 2024 (T2), surface modification covers ${simChangePct}% of the surveyed footprint under CVA ${changePercentile}th-percentile thresholding (${changeColormap} heatmap). The primary observed dynamic is urban expansion and infrastructure addition.`;
+      ? `The built-up area has increased significantly between 2021 and 2024. Quantitative multi-temporal ${changeMethod} (${changePercentile}th percentile, ${changeKernel}x${changeKernel} denoise, ${changeColormap} colormap) indicates ${simChangePct}% new construction and commercial development concentrated in the southeastern growth corridor.`
+      : `Between 2021 (T1) and 2024 (T2), surface modification covers ${simChangePct}% of the surveyed footprint under ${changeMethod} ${changePercentile}th-percentile thresholding (${changeKernel}x${changeKernel} filter, ${changeColormap} heatmap). The primary observed dynamic is urban expansion and infrastructure addition.`;
 
     return {
       status: 'success',
@@ -154,6 +167,7 @@ function generateClientSimulationResponse(query, pairMode, preview1, preview2, a
       quantitative_metrics: {
         change_percentage: simChangePct,
         changed_pixels: simPixels,
+        ...(autoSpectral ? { scene_footprint_hectares: footprintHa, mean_ndvi: 0.284 } : {}),
         semantics: {
           dominant_change_type: 'Urban expansion and infrastructure development',
           urban_trend: 'increased',
@@ -186,7 +200,7 @@ function generateClientSimulationResponse(query, pairMode, preview1, preview2, a
 
   if (targetTask === 'CROSSMODAL_FUSION') {
     const conf = 0.97;
-    const rawAns = `Joint optical–SAR multimodal fusion (Opt ${Math.round(optW * 100)}% / SAR ${Math.round(sarW * 100)}%, ${speckleFilter.toUpperCase()} filter, ${sarScale} scale, ${sarBrightP}th% double-bounce threshold) extracted complementary surface features: Built-up infrastructure (24.3%), Water bodies via specular reflection (8.7%), and Vegetation canopy (41.2%).`;
+    const rawAns = `Joint optical–SAR multimodal fusion (${fusionMode}, Opt ${Math.round(optW * 100)}% / SAR ${Math.round(sarW * 100)}%, ${speckleFilter.toUpperCase()} filter, ${sarScale} scale, ${sarBrightP}th% db / ${waterSarP}th% water gate) extracted complementary surface features: Built-up infrastructure (24.3%), Water bodies via specular reflection (8.7%), and Vegetation canopy (41.2%).`;
     return {
       status: 'success',
       task: 'CROSSMODAL_FUSION',
@@ -202,6 +216,7 @@ function generateClientSimulationResponse(query, pairMode, preview1, preview2, a
         thematic_map_b64: preview1
       },
       quantitative_metrics: {
+        ...(autoSpectral ? { scene_footprint_hectares: footprintHa, sar_mean_db: -11.4 } : {}),
         land_cover_percentages: {
           built_up_percentage: 24.3,
           water_percentage: 8.7,
@@ -209,8 +224,8 @@ function generateClientSimulationResponse(query, pairMode, preview1, preview2, a
           soil_other_percentage: 25.8
         },
         complementary_insights: [
-          { modality: 'Optical', contribution: `Spectral reflectance (weight ${optW}), RGB context, vegetation index (NDVI)` },
-          { modality: 'SAR (Radar)', contribution: `Double-bounce built-up (weight ${sarW}, ${speckleFilter} filter, ${sarScale}, p=${sarBrightP}%), specular water mapping` }
+          { modality: 'Optical', contribution: `Spectral reflectance (weight ${optW}, ${spectralCmap}), RGB context, vegetation index (NDVI)` },
+          { modality: 'SAR (Radar)', contribution: `${fusionMode} fusion (weight ${sarW}, ${speckleFilter} filter, ${sarScale}, db_p=${sarBrightP}%, water_p=${waterSarP}%)` }
         ]
       },
       spatial_grounding: {},
@@ -244,9 +259,9 @@ function generateClientSimulationResponse(query, pairMode, preview1, preview2, a
     const rawDetections = [
       { id: 1, label: target, bbox: [60, 320, 220, 480], confidence: 0.98, area_pixels: 24500 },
       { id: 2, label: target, bbox: [180, 340, 480, 370], confidence: 0.91, area_pixels: 8400 }
-    ].filter((d) => d.confidence >= minConf);
+    ].filter((d) => d.confidence >= minConf).slice(0, maxDetections);
     const conf = rawDetections.length ? rawDetections[0].confidence : 0.85;
-    const rawAns = `Successfully grounded '${target}' across ${rawDetections.length} region(s) (box: ${boxColor}, IoU≤${iouThresh}, conf≥${Math.round(minConf * 100)}%).`;
+    const rawAns = `Successfully grounded '${target}' across ${rawDetections.length} region(s) (box: ${boxColor}, ${bboxThickness}px, labels=${showLabels}, IoU≤${iouThresh}, conf≥${Math.round(minConf * 100)}%).`;
 
     return {
       status: 'success',
