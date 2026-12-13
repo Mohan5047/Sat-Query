@@ -489,6 +489,75 @@ export default function AdvancedSettingsModal({
                   ))}
                 </div>
               </div>
+
+              <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-3">
+                <span className="font-bold text-slate-100 text-xs block">Change Vector Mathematical Operator</span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    { id: 'cva_euclidean', label: 'Euclidean CVA', desc: 'Standard L2 multi-band magnitude delta' },
+                    { id: 'cosine_angle', label: 'Spectral Angle (SAM)', desc: 'Illumination & shadow invariant cosine diff' },
+                    { id: 'log_ratio', label: 'Log-Ratio Intensity', desc: 'Multiplicative noise resilient (SAR / Flood)' }
+                  ].map((cm) => (
+                    <div
+                      key={cm.id}
+                      onClick={() => handleFieldChange('change_method', cm.id)}
+                      className={`cursor-pointer p-3 rounded-lg border transition ${
+                        (localSettings.change_method || 'cva_euclidean') === cm.id
+                          ? 'bg-rose-950/40 border-rose-500/60 text-slate-100'
+                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <span className="font-bold block text-[11px] text-rose-300">{cm.label}</span>
+                      <span className="text-[10px] text-slate-400 mt-1 block leading-tight">{cm.desc}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-2">
+                  <span className="font-bold text-slate-100 text-xs block">Morphological Denoising Kernel</span>
+                  <div className="flex gap-2">
+                    {[
+                      { k: 1, label: '1×1 Raw' },
+                      { k: 3, label: '3×3 Majority' },
+                      { k: 5, label: '5×5 Heavy' }
+                    ].map((opt) => (
+                      <button
+                        key={opt.k}
+                        onClick={() => handleFieldChange('change_noise_kernel', opt.k)}
+                        className={`flex-1 py-2 px-2 rounded-lg border text-xs font-semibold transition ${
+                          Number(localSettings.change_noise_kernel ?? 3) === opt.k
+                            ? 'bg-rose-500/20 text-rose-300 border-rose-500/50'
+                            : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="font-bold text-slate-100 text-xs">Mask Overlay Opacity</span>
+                    <span className="font-mono text-rose-400 font-bold">{Math.round(Number(localSettings.change_overlay_alpha ?? 0.45) * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="20"
+                    max="85"
+                    value={Math.round(Number(localSettings.change_overlay_alpha ?? 0.45) * 100)}
+                    onChange={(e) => handleFieldChange('change_overlay_alpha', Number((Number(e.target.value) / 100).toFixed(2)))}
+                    className="w-full accent-rose-400 cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-500">
+                    <span>20% Subtle</span>
+                    <span>45% Clear</span>
+                    <span>85% Bold</span>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 

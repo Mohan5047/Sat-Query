@@ -113,6 +113,9 @@ class SatQueryAgent:
         # Parse configurable advanced parameters early so SAR preprocessing applies uniformly
         change_p = float(settings.get("change_percentile", 80.0))
         change_cmap = str(settings.get("change_colormap", "inferno"))
+        change_method = str(settings.get("change_method", "cva_euclidean")).lower()
+        change_noise_kernel = int(settings.get("change_noise_kernel", 3))
+        change_overlay_alpha = float(settings.get("change_overlay_alpha", 0.45))
         opt_w = float(settings.get("optical_weight", 0.6))
         sar_w = float(settings.get("sar_weight", 0.4))
         sar_bright_p = float(settings.get("sar_bright_thresh_p", 75.0))
@@ -166,14 +169,19 @@ class SatQueryAgent:
                 t_exec = time.time()
                 selected_models.append("RSChangeEngine")
                 key_parameters.update({
-                    "change_metric": "Change Vector Analysis (CVA)",
+                    "change_metric": change_method,
                     "threshold_percentile": change_p,
-                    "colormap": change_cmap
+                    "colormap": change_cmap,
+                    "change_noise_kernel": change_noise_kernel,
+                    "change_overlay_alpha": change_overlay_alpha
                 })
                 
                 change_res = self.registry.change_engine.analyze_change(
                     arr1, arr2, query=query, metadata=meta1,
-                    change_percentile=change_p, colormap=change_cmap
+                    change_percentile=change_p, colormap=change_cmap,
+                    change_method=change_method,
+                    change_noise_kernel=change_noise_kernel,
+                    change_overlay_alpha=change_overlay_alpha
                 )
                 
                 visual_artifacts["change_heatmap_b64"] = change_res["heatmap_b64"]
@@ -192,7 +200,7 @@ class SatQueryAgent:
                 trace.add_step(
                     "SPECIALIST_EXECUTION",
                     "RSChangeEngine",
-                    f"Executed multi-temporal change differencing (CVA p={change_p}%, cmap={change_cmap}) and CDVQA inference.",
+                    f"Executed multi-temporal change differencing ({change_method}, p={change_p}%, {change_noise_kernel}x{change_noise_kernel} denoise, cmap={change_cmap}) and CDVQA inference.",
                     parameters=key_parameters,
                     execution_time_ms=(time.time() - t_exec) * 1000
                 )

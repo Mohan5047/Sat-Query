@@ -68,3 +68,31 @@ def test_optical_sar_speckle_and_scale():
     assert "MEDIAN speckle filter" in res_med["answer"]
     # Threshold shift from 70th to 85th percentile should reduce built-up percentage
     assert res_lee_db["metrics"]["built_up_percentage"] >= res_frost_lin["metrics"]["built_up_percentage"]
+
+def test_bitemporal_change_methods_and_denoising():
+    import numpy as np
+    t1_path = SAMPLE_DATA_DIR / "bitemporal_pairs" / "urban_change_2021_t1.tif"
+    t2_path = SAMPLE_DATA_DIR / "bitemporal_pairs" / "urban_change_2024_t2.tif"
+    t1_arr, _ = read_image_and_metadata(t1_path)
+    t2_arr, _ = read_image_and_metadata(t2_path)
+
+    engine = RSChangeEngine()
+    for method in ["cva_euclidean", "cosine_angle", "log_ratio"]:
+        out = engine.analyze_change(
+            t1_arr, t2_arr,
+            change_method=method,
+            change_noise_kernel=3,
+            change_overlay_alpha=0.6
+        )
+        assert out["change_method"] == method
+        assert out["noise_kernel"] == 3
+        assert "heatmap_b64" in out
+
+    # Synthetic single-pixel impulse noise should be suppressed by 5x5 majority filter vs 1x1 raw
+    a = np.full((32, 32, 3), 80, dtype=np.uint8)
+    b = a.copy()
+    b[16, 16] = [250, 250, 250]  # single noisy pixel
+    res_raw = engine.analyze_change(a, b, change_percentile=95.0, change_noise_kernel=1)
+    res_denoise = engine.analyze_change(a, b, change_percentile=95.0, change_noise_kernel=5)
+    assert res_raw["changed_pixels"] >= res_denoise["changed_pixels"]
+    assert res_denoise["changed_pixels"] == 0
