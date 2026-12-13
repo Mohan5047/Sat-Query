@@ -24,6 +24,9 @@ export const MISSION_PRESETS = [
       speckle_filter: 'none',
       sar_scale: 'db',
       sar_bright_thresh_p: 75,
+      contrast_stretch: 'percentile_2_98',
+      gamma_correction: 1.0,
+      spectral_colormap: 'viridis',
       coordinate_crosshair: true,
       trace_auto_expand: true
     }
@@ -48,6 +51,9 @@ export const MISSION_PRESETS = [
       speckle_filter: 'lee',
       sar_scale: 'db',
       sar_bright_thresh_p: 70,
+      contrast_stretch: 'histogram_eq',
+      gamma_correction: 1.05,
+      spectral_colormap: 'plasma',
       coordinate_crosshair: true,
       trace_auto_expand: true
     }
@@ -72,6 +78,9 @@ export const MISSION_PRESETS = [
       speckle_filter: 'median',
       sar_scale: 'db',
       sar_bright_thresh_p: 78,
+      contrast_stretch: 'minmax',
+      gamma_correction: 1.15,
+      spectral_colormap: 'spectral',
       coordinate_crosshair: true,
       trace_auto_expand: true
     }
@@ -96,6 +105,9 @@ export const MISSION_PRESETS = [
       speckle_filter: 'frost',
       sar_scale: 'linear',
       sar_bright_thresh_p: 80,
+      contrast_stretch: 'percentile_2_98',
+      gamma_correction: 1.1,
+      spectral_colormap: 'rdylgn',
       coordinate_crosshair: true,
       trace_auto_expand: true
     }
@@ -120,6 +132,9 @@ export const MISSION_PRESETS = [
       speckle_filter: 'none',
       sar_scale: 'db',
       sar_bright_thresh_p: 75,
+      contrast_stretch: 'histogram_eq',
+      gamma_correction: 1.2,
+      spectral_colormap: 'cividis',
       coordinate_crosshair: true,
       trace_auto_expand: true
     }

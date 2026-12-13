@@ -19,7 +19,7 @@ from backend.core.trace import ExecutionTrace
 from backend.core.evidence import EvidenceSynthesizer
 from backend.utils.geotiff_io import (
     read_image_and_metadata, compute_spectral_indices, array_to_base64_png,
-    normalize_to_rgb_uint8, preprocess_sar_array
+    normalize_to_rgb_uint8, preprocess_sar_array, render_spectral_colormap
 )
 
 class SatQueryAgent:
@@ -123,28 +123,37 @@ class SatQueryAgent:
         min_conf = float(settings.get("min_confidence", 0.85))
         rs_backbone = str(settings.get("rs_backbone", "bigearthnet")).lower()
         response_style = str(settings.get("response_style", "technical_scientific")).lower()
+        contrast_stretch = str(settings.get("contrast_stretch", "percentile_2_98")).lower()
+        gamma_correction = float(settings.get("gamma_correction", 1.0))
+        spectral_cmap = str(settings.get("spectral_colormap", "viridis")).lower()
 
         # Apply SAR preprocessing on single SAR imagery if requested
         if meta1.get("modality", "").startswith("SAR") or arr1.ndim == 2:
             _, sar_norm1 = preprocess_sar_array(arr1, speckle_filter=speckle_filter, sar_scale=sar_scale)
             arr1 = (sar_norm1 * 255.0).astype(np.uint8)
 
-        # Base RGB visualizer for Primary Image
-        visual_artifacts["primary_rgb_b64"] = array_to_base64_png(normalize_to_rgb_uint8(arr1))
+        # Base RGB visualizer for Primary & Secondary Images with radiometric stretch + gamma
+        visual_artifacts["primary_rgb_b64"] = array_to_base64_png(
+            normalize_to_rgb_uint8(arr1, contrast_stretch=contrast_stretch, gamma=gamma_correction)
+        )
         if is_paired and arr2 is not None:
             if (meta2 and meta2.get("modality", "").startswith("SAR")) or pair_mode == "CROSSMODAL":
                 _, sar_norm2 = preprocess_sar_array(arr2, speckle_filter=speckle_filter, sar_scale=sar_scale)
-                visual_artifacts["secondary_rgb_b64"] = array_to_base64_png(normalize_to_rgb_uint8((sar_norm2 * 255.0).astype(np.uint8)))
+                visual_artifacts["secondary_rgb_b64"] = array_to_base64_png(
+                    normalize_to_rgb_uint8((sar_norm2 * 255.0).astype(np.uint8), contrast_stretch=contrast_stretch, gamma=gamma_correction)
+                )
             else:
-                visual_artifacts["secondary_rgb_b64"] = array_to_base64_png(normalize_to_rgb_uint8(arr2))
+                visual_artifacts["secondary_rgb_b64"] = array_to_base64_png(
+                    normalize_to_rgb_uint8(arr2, contrast_stretch=contrast_stretch, gamma=gamma_correction)
+                )
             
         # Calculate Spectral / Radar Indices
         indices = compute_spectral_indices(arr1)
-        if "NDVI" in indices:
-            # Colorized NDVI
-            import matplotlib.cm as cm
-            ndvi_norm = (indices["NDVI"] + 1.0) / 2.0
-            visual_artifacts["ndvi_b64"] = array_to_base64_png((cm.viridis(ndvi_norm)[:, :, :3] * 255).astype(np.uint8))
+        ndvi_key = "NDVI" if "NDVI" in indices else ("NDVI_APPROX" if "NDVI_APPROX" in indices else None)
+        if ndvi_key:
+            visual_artifacts["ndvi_b64"] = array_to_base64_png(
+                render_spectral_colormap(indices[ndvi_key], colormap=spectral_cmap)
+            )
         if "FCC_NIR" in indices:
             visual_artifacts["fcc_nir_b64"] = array_to_base64_png(indices["FCC_NIR"])
 

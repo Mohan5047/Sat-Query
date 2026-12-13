@@ -89,46 +89,72 @@ def read_image_and_metadata(file_path: str or Path) -> Tuple[np.ndarray, Dict[st
         metadata["dtype"] = str(arr.dtype)
         return arr, metadata
 
-def normalize_to_rgb_uint8(arr: np.ndarray, modality: str = "OPTICAL_RGB") -> np.ndarray:
+def _stretch_channel(ch: np.ndarray, contrast_stretch: str = "percentile_2_98") -> np.ndarray:
+    """Applies radiometric contrast stretching on a single 2D float32 channel into [0, 1]."""
+    band = ch.astype(np.float32)
+    mode = (contrast_stretch or "percentile_2_98").lower().strip()
+
+    if mode == "raw":
+        scale = 255.0 if band.max() > 1.0 else 1.0
+        return np.clip(band / scale, 0.0, 1.0)
+    if mode == "minmax":
+        bmin, bmax = float(band.min()), float(band.max())
+        return np.clip((band - bmin) / (bmax - bmin), 0.0, 1.0) if bmax > bmin else np.zeros_like(band)
+    if mode == "histogram_eq":
+        bmin, bmax = float(band.min()), float(band.max())
+        if bmax <= bmin:
+            return np.zeros_like(band)
+        scaled = np.clip((band - bmin) / (bmax - bmin), 0.0, 1.0)
+        hist, bins = np.histogram(scaled.flatten(), bins=256, range=(0.0, 1.0))
+        cdf = hist.cumsum().astype(np.float32)
+        cdf = (cdf - cdf.min()) / max(float(cdf.max() - cdf.min()), 1e-6)
+        eq = np.interp(scaled.flatten(), bins[:-1], cdf)
+        return eq.reshape(band.shape).astype(np.float32)
+
+    p2, p98 = np.percentile(band, (2, 98))
+    if p98 > p2:
+        return np.clip((band - p2) / (p98 - p2), 0.0, 1.0)
+    return np.clip(band / 255.0 if band.max() > 1.0 else band, 0.0, 1.0)
+
+
+def normalize_to_rgb_uint8(
+    arr: np.ndarray,
+    modality: str = "OPTICAL_RGB",
+    contrast_stretch: str = "percentile_2_98",
+    gamma: float = 1.0
+) -> np.ndarray:
     """
-    Converts any multi-band or SAR numpy array to standard 3-channel uint8 (0-255) for rendering.
+    Converts any multi-band or SAR numpy array to standard 3-channel uint8 (0-255) for rendering
+    with configurable radiometric contrast stretching and gamma correction.
     """
     arr = np.squeeze(arr)
+    g_val = min(max(float(gamma), 0.2), 3.0)
+
+    def _apply_gamma(norm_01: np.ndarray) -> np.ndarray:
+        if abs(g_val - 1.0) < 1e-3:
+            return norm_01
+        return np.power(np.clip(norm_01, 0.0, 1.0), 1.0 / g_val)
+
     if arr.ndim == 2:
-        # Single band (e.g., SAR intensity or grayscale)
-        norm = arr.astype(np.float32)
-        p2, p98 = np.percentile(norm, (2, 98))
-        if p98 > p2:
-            norm = np.clip((norm - p2) / (p98 - p2), 0, 1)
-        else:
-            norm = np.clip(norm / 255.0 if norm.max() > 1 else norm, 0, 1)
+        norm = _apply_gamma(_stretch_channel(arr, contrast_stretch))
         rgb = (norm * 255).astype(np.uint8)
         return np.stack([rgb, rgb, rgb], axis=-1)
-    
+
     if arr.ndim == 3:
         num_channels = arr.shape[-1]
         if num_channels == 1:
-            return normalize_to_rgb_uint8(arr[:, :, 0], modality)
+            return normalize_to_rgb_uint8(arr[:, :, 0], modality, contrast_stretch=contrast_stretch, gamma=gamma)
         elif num_channels == 2:
-            # Dual polarization SAR (e.g. VV and VH) -> create false color (VV, VH, VV/VH ratio)
-            c1 = arr[:, :, 0].astype(np.float32)
-            c2 = arr[:, :, 1].astype(np.float32)
-            c1_n = np.clip((c1 - np.percentile(c1, 2)) / (np.percentile(c1, 98) - np.percentile(c1, 2) + 1e-6), 0, 1)
-            c2_n = np.clip((c2 - np.percentile(c2, 2)) / (np.percentile(c2, 98) - np.percentile(c2, 2) + 1e-6), 0, 1)
+            c1_n = _stretch_channel(arr[:, :, 0], contrast_stretch)
+            c2_n = _stretch_channel(arr[:, :, 1], contrast_stretch)
             ratio = np.clip(c1_n / (c2_n + 1e-3), 0, 2) / 2.0
-            rgb = np.stack([c1_n, c2_n, ratio], axis=-1)
+            rgb = _apply_gamma(np.stack([c1_n, c2_n, ratio], axis=-1))
             return (rgb * 255).astype(np.uint8)
         elif num_channels >= 3:
-            # First 3 bands as RGB (or Red, Green, Blue)
-            sub = arr[:, :, :3].astype(np.float32)
-            for c in range(3):
-                p2, p98 = np.percentile(sub[:, :, c], (2, 98))
-                if p98 > p2:
-                    sub[:, :, c] = np.clip((sub[:, :, c] - p2) / (p98 - p2), 0, 1)
-                else:
-                    sub[:, :, c] = np.clip(sub[:, :, c] / 255.0 if sub[:, :, c].max() > 1 else sub[:, :, c], 0, 1)
+            sub = np.stack([_stretch_channel(arr[:, :, c], contrast_stretch) for c in range(3)], axis=-1)
+            sub = _apply_gamma(sub)
             return (sub * 255).astype(np.uint8)
-            
+
     return np.zeros((256, 256, 3), dtype=np.uint8)
 
 def compute_spectral_indices(arr: np.ndarray) -> Dict[str, np.ndarray]:
@@ -246,6 +272,30 @@ def preprocess_sar_array(
         sar_norm = np.clip((scaled - s_min) / (s_max - s_min + 1e-6), 0.0, 1.0)
 
     return scaled.astype(np.float32), sar_norm.astype(np.float32)
+
+def render_spectral_colormap(
+    arr_2d: np.ndarray,
+    colormap: str = "viridis",
+    vmin: float = -1.0,
+    vmax: float = 1.0
+) -> np.ndarray:
+    """Colorizes a 2D spectral index array into RGB uint8 using a named matplotlib colormap."""
+    import matplotlib.cm as cm
+    cmap_aliases = {
+        "viridis": cm.viridis,
+        "rdylgn": cm.RdYlGn,
+        "plasma": cm.plasma,
+        "cividis": cm.cividis,
+        "spectral": cm.Spectral,
+        "inferno": cm.inferno,
+        "turbo": cm.turbo
+    }
+    cmap_fn = cmap_aliases.get((colormap or "viridis").lower().strip(), cm.viridis)
+    span = max(float(vmax - vmin), 1e-6)
+    norm = np.clip((arr_2d.astype(np.float32) - vmin) / span, 0.0, 1.0)
+    rgba = cmap_fn(norm)
+    return (rgba[:, :, :3] * 255).astype(np.uint8)
+
 
 def array_to_base64_png(arr: np.ndarray) -> str:
     """Converts a numpy RGB or grayscale image to a Base64 data URL."""

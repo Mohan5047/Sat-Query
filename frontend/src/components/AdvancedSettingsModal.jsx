@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   X, Settings, Cpu, Radio, RotateCcw, Check, Sparkles, Sliders,
-  Layers, Crosshair, Palette, Target, Waves, Building2, TreePine, Satellite, ShieldCheck
+  Layers, Crosshair, Palette, Target, Waves, Building2, TreePine, Satellite, ShieldCheck, Sun
 } from 'lucide-react';
 import { MISSION_PRESETS, DEFAULT_ADVANCED_SETTINGS } from '../data/defaultSettings';
 
@@ -155,6 +155,18 @@ export default function AdvancedSettingsModal({
           >
             <Target className="w-4 h-4 text-emerald-400" />
             <span>Grounding & Visuals</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('radiometry')}
+            className={`py-3 px-3.5 border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+              activeTab === 'radiometry'
+                ? 'border-cyan-400 text-cyan-300 bg-cyan-500/5'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Sun className="w-4 h-4 text-amber-400" />
+            <span>Radiometry & Spectral</span>
           </button>
         </div>
 
@@ -553,6 +565,85 @@ export default function AdvancedSettingsModal({
                       />
                       <span className="text-xs font-semibold text-slate-200">Auto-Expand Auditable Execution Trace</span>
                     </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 6: RADIOMETRY & SPECTRAL CALIBRATION */}
+          {activeTab === 'radiometry' && (
+            <div className="space-y-5">
+              <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-3">
+                <span className="font-bold text-slate-100 text-xs block">Radiometric Contrast Stretch</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    { id: 'percentile_2_98', label: '2–98% Linear Stretch', desc: 'Clips extreme atmospheric outliers for crisp natural contrast' },
+                    { id: 'histogram_eq', label: 'Histogram Equalization', desc: 'Maximizes local structural contrast across shaded zones' },
+                    { id: 'minmax', label: 'Min-Max Full Range', desc: 'Preserves full min-to-max dynamic range without clipping' },
+                    { id: 'raw', label: 'Raw Radiometric Values', desc: 'Unstretched direct pixel DN mapping' }
+                  ].map((cs) => (
+                    <div
+                      key={cs.id}
+                      onClick={() => handleFieldChange('contrast_stretch', cs.id)}
+                      className={`cursor-pointer p-3 rounded-lg border transition ${
+                        (localSettings.contrast_stretch || 'percentile_2_98') === cs.id
+                          ? 'bg-amber-950/30 border-amber-500/60 text-slate-100'
+                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <span className="font-bold block text-xs text-amber-300">{cs.label}</span>
+                      <span className="text-[10px] text-slate-400 mt-1 block">{cs.desc}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="font-bold text-slate-100 text-xs">Display Gamma Correction</span>
+                    <span className="font-mono text-amber-400 font-bold">{Number(localSettings.gamma_correction ?? 1.0).toFixed(2)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="50"
+                    max="220"
+                    step="5"
+                    value={Math.round(Number(localSettings.gamma_correction ?? 1.0) * 100)}
+                    onChange={(e) => handleFieldChange('gamma_correction', Number((Number(e.target.value) / 100).toFixed(2)))}
+                    className="w-full accent-amber-400 cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-500">
+                    <span>0.50 (Dark / Shadows)</span>
+                    <span>1.00 (Linear)</span>
+                    <span>2.20 (Bright Lift)</span>
+                  </div>
+                </div>
+
+                <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-2">
+                  <span className="font-bold text-slate-100 text-xs block">NDVI / Spectral Overlay Colormap</span>
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 pt-1">
+                    {[
+                      { id: 'viridis', label: 'Viridis', preview: 'from-indigo-900 via-teal-500 to-yellow-400' },
+                      { id: 'rdylgn', label: 'RdYlGn', preview: 'from-red-600 via-yellow-300 to-green-600' },
+                      { id: 'plasma', label: 'Plasma', preview: 'from-indigo-900 via-pink-500 to-yellow-300' },
+                      { id: 'cividis', label: 'Cividis', preview: 'from-blue-950 via-slate-500 to-yellow-400' },
+                      { id: 'spectral', label: 'Spectral', preview: 'from-red-600 via-green-400 to-blue-600' }
+                    ].map((cmItem) => (
+                      <div
+                        key={cmItem.id}
+                        onClick={() => handleFieldChange('spectral_colormap', cmItem.id)}
+                        className={`cursor-pointer p-2 rounded-lg border text-center transition ${
+                          (localSettings.spectral_colormap || 'viridis') === cmItem.id
+                            ? 'bg-amber-950/40 border-amber-500/60 text-amber-300 font-bold'
+                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <div className={`w-full h-2.5 rounded-full bg-gradient-to-r ${cmItem.preview} mb-1`} />
+                        <span className="text-[10px] block truncate">{cmItem.label}</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
