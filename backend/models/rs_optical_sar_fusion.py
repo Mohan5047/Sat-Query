@@ -30,11 +30,14 @@ class RSOpticalSARFusionEngine:
         sar_weight: float = 0.4,
         sar_bright_thresh_p: float = 75.0,
         speckle_filter: str = "none",
-        sar_scale: str = "db"
+        sar_scale: str = "db",
+        fusion_mode: str = "weighted_blend",
+        water_sar_percentile: float = 20.0
     ) -> Dict[str, Any]:
         """
-        Executes joint optical-SAR cross-modal analysis with configurable fusion ratio,
-        speckle reduction filter ('none', 'lee', 'frost', 'median'), and amplitude scaling ('db', 'linear').
+        Executes joint optical-SAR cross-modal analysis with configurable fusion transform
+        ('weighted_blend', 'hsv_intensity', 'brovey_pansharpen'), fusion ratio, speckle filter,
+        radar amplitude scaling, double-bounce percentile, and water specular percentile.
         """
         h1, w1 = optical_arr.shape[:2]
         h2, w2 = sar_arr.shape[:2]
@@ -57,7 +60,8 @@ class RSOpticalSARFusionEngine:
         built_up_joint_mask = (sar_norm > sar_bright_thresh) | ((np.abs(r - g) < 0.12) & (sar_norm > 0.45))
         
         # Water mask: Low SAR backscatter (specular) + high optical blue absorption / dark tone
-        sar_dark_thresh = np.percentile(sar_norm, 20)
+        clamped_water_p = min(max(float(water_sar_percentile), 5.0), 45.0)
+        sar_dark_thresh = np.percentile(sar_norm, clamped_water_p)
         water_joint_mask = (sar_norm < sar_dark_thresh) & ((b > r * 0.9) | (r < 0.25))
         
         # Vegetation / Forest: Moderate SAR diffuse scattering + Green dominance
@@ -69,17 +73,29 @@ class RSOpticalSARFusionEngine:
         p_veg = round(float(np.sum(veg_joint_mask) / total_px * 100), 2)
         p_other = max(0.0, round(100.0 - (p_built_up + p_water + p_veg), 2))
         
-        # 2. Generate Cross-Modal Fused Composite Image with configurable optical/SAR weights
+        # 2. Generate Cross-Modal Fused Composite Image with configurable transform & optical/SAR weights
         w_opt = max(0.0, float(optical_weight))
         w_sar = max(0.0, float(sar_weight))
         total_w = w_opt + w_sar if (w_opt + w_sar) > 0 else 1.0
         norm_w_opt = w_opt / total_w
         norm_w_sar = w_sar / total_w
 
-        fused_rgb = opt_rgb.copy().astype(np.float32)
-        # Modulate optical brightness with SAR backscatter structure according to weights
-        fused_rgb = norm_w_opt * fused_rgb + norm_w_sar * (sar_norm[:, :, None] * 255.0)
-        fused_rgb = np.clip(fused_rgb, 0, 255).astype(np.uint8)
+        f_mode = (fusion_mode or "weighted_blend").lower().strip()
+        opt_f = opt_rgb.astype(np.float32)
+        sar_intensity = sar_norm[:, :, None] * 255.0
+
+        if f_mode == "hsv_intensity":
+            hsv = np.array(Image.fromarray(opt_rgb).convert("HSV"), dtype=np.float32)
+            hsv[:, :, 2] = np.clip(norm_w_opt * hsv[:, :, 2] + norm_w_sar * (sar_norm * 255.0), 0, 255)
+            fused_rgb = np.array(Image.fromarray(hsv.astype(np.uint8), mode="HSV").convert("RGB"))
+        elif f_mode == "brovey_pansharpen":
+            mean_opt = np.mean(opt_f, axis=-1, keepdims=True) + 1.0
+            target_lum = norm_w_opt * mean_opt + norm_w_sar * sar_intensity
+            fused_rgb = np.clip(opt_f * (target_lum / mean_opt), 0, 255).astype(np.uint8)
+        else:
+            f_mode = "weighted_blend"
+            fused_rgb = np.clip(norm_w_opt * opt_f + norm_w_sar * sar_intensity, 0, 255).astype(np.uint8)
+
         fused_b64 = array_to_base64_png(fused_rgb)
         
         # 3. Generate Thematic Joint Classification Map
@@ -94,7 +110,8 @@ class RSOpticalSARFusionEngine:
         filter_label = speckle_filter.upper() if speckle_filter and speckle_filter != "none" else "RAW"
         scale_label = "Logarithmic (dB)" if str(sar_scale).lower() == "db" else "Linear Intensity"
         explanation = (
-            f"Joint optical–SAR multimodal fusion ({filter_label} speckle filter, {scale_label} radar scale, {clamped_bright_p:.0f}th% double-bounce gate) "
+            f"Joint optical–SAR multimodal fusion ({f_mode}, {filter_label} speckle filter, {scale_label} radar scale, "
+            f"{clamped_bright_p:.0f}th% double-bounce / {clamped_water_p:.0f}th% water gate) "
             f"successfully extracted complementary physical surface characteristics. "
             f"By combining optical spectral reflectance with SAR microwave backscatter geometry: "
             f"Built-up and structural infrastructure was isolated via high radar double-bounce return ({p_built_up}% coverage); "
@@ -104,6 +121,7 @@ class RSOpticalSARFusionEngine:
         
         return {
             "task": "CROSSMODAL_FUSION",
+            "fusion_mode": f_mode,
             "query": query or "Optical-SAR complementary joint analysis",
             "fused_composite_b64": fused_b64,
             "thematic_map_b64": thematic_b64,

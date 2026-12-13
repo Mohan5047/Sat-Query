@@ -96,3 +96,17 @@ def test_bitemporal_change_methods_and_denoising():
     res_denoise = engine.analyze_change(a, b, change_percentile=95.0, change_noise_kernel=5)
     assert res_raw["changed_pixels"] >= res_denoise["changed_pixels"]
     assert res_denoise["changed_pixels"] == 0
+
+def test_optical_sar_fusion_modes_and_water_gate():
+    opt_path = SAMPLE_DATA_DIR / "optical_sar_pairs" / "cartosat2s_optical_coreg.tif"
+    sar_path = SAMPLE_DATA_DIR / "optical_sar_pairs" / "risat1a_sar_coreg.tif"
+    opt_arr, _ = read_image_and_metadata(opt_path)
+    sar_arr, _ = read_image_and_metadata(sar_path)
+
+    engine = RSOpticalSARFusionEngine()
+    res_hsv = engine.fuse_and_analyze(opt_arr, sar_arr, fusion_mode="hsv_intensity", water_sar_percentile=10.0)
+    res_brovey = engine.fuse_and_analyze(opt_arr, sar_arr, fusion_mode="brovey_pansharpen", water_sar_percentile=35.0)
+
+    assert res_hsv["fusion_mode"] == "hsv_intensity"
+    assert res_brovey["fusion_mode"] == "brovey_pansharpen"
+    assert res_brovey["metrics"]["water_percentage"] >= res_hsv["metrics"]["water_percentage"]

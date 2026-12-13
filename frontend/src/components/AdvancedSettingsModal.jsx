@@ -432,6 +432,59 @@ export default function AdvancedSettingsModal({
                   <span>92% (Dense Urban Core Only)</span>
                 </div>
               </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-2">
+                  <span className="font-bold text-slate-100 text-xs block">Optical–SAR Fusion Transform</span>
+                  <div className="space-y-1.5">
+                    {[
+                      { id: 'weighted_blend', label: 'Linear Weighted Composite', desc: 'Balanced additive RGB + radar amplitude blend' },
+                      { id: 'hsv_intensity', label: 'HSV/IHS Radar Intensity', desc: 'Preserves optical hue/saturation, injects SAR structure into Luminance' },
+                      { id: 'brovey_pansharpen', label: 'Brovey Ratio Modulation', desc: 'Crisp urban & edge sharpening via spectral ratio scaling' }
+                    ].map((fm) => (
+                      <button
+                        key={fm.id}
+                        onClick={() => handleFieldChange('fusion_mode', fm.id)}
+                        className={`w-full text-left p-2.5 rounded-lg border transition ${
+                          (localSettings.fusion_mode || 'weighted_blend') === fm.id
+                            ? 'bg-indigo-950/40 border-indigo-500/60 text-indigo-200'
+                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <span className="font-bold text-[11px] block">{fm.label}</span>
+                        <span className="text-[10px] text-slate-400 block leading-tight">{fm.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-2 flex flex-col justify-between">
+                  <div>
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-slate-100 text-xs">Water Specular SAR Gate</span>
+                      <span className="font-mono text-cyan-400 font-bold">{localSettings.water_sar_percentile ?? 20}th %</span>
+                    </div>
+                    <p className="text-slate-400 text-[11px] mt-1">
+                      Low-backscatter specular reflection threshold percentile for hydrological delineation.
+                    </p>
+                  </div>
+                  <div className="space-y-2 pt-2">
+                    <input
+                      type="range"
+                      min="10"
+                      max="40"
+                      value={localSettings.water_sar_percentile ?? 20}
+                      onChange={(e) => handleFieldChange('water_sar_percentile', Number(e.target.value))}
+                      className="w-full accent-cyan-400 cursor-pointer"
+                    />
+                    <div className="flex justify-between text-[10px] text-slate-500">
+                      <span>10% (Deep Open Water)</span>
+                      <span>20% (Balanced)</span>
+                      <span>40% (Flood / Wet Soil)</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 

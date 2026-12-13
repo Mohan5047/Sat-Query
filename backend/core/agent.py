@@ -119,6 +119,8 @@ class SatQueryAgent:
         opt_w = float(settings.get("optical_weight", 0.6))
         sar_w = float(settings.get("sar_weight", 0.4))
         sar_bright_p = float(settings.get("sar_bright_thresh_p", 75.0))
+        water_sar_p = float(settings.get("water_sar_percentile", 20.0))
+        fusion_mode = str(settings.get("fusion_mode", "weighted_blend")).lower()
         speckle_filter = str(settings.get("speckle_filter", "none"))
         sar_scale = str(settings.get("sar_scale", "db"))
         box_col = str(settings.get("box_color", "gold"))
@@ -214,10 +216,11 @@ class SatQueryAgent:
                 t_exec = time.time()
                 selected_models.append("RSOpticalSARFusionEngine")
                 key_parameters.update({
-                    "fusion_method": "Multi-sensor Feature Fusion (Spectral + Microwave Backscatter)",
+                    "fusion_method": fusion_mode,
                     "optical_weight": opt_w,
                     "sar_weight": sar_w,
                     "sar_bright_thresh_p": sar_bright_p,
+                    "water_sar_percentile": water_sar_p,
                     "speckle_filter": speckle_filter,
                     "sar_scale": sar_scale
                 })
@@ -228,7 +231,9 @@ class SatQueryAgent:
                     sar_weight=sar_w,
                     sar_bright_thresh_p=sar_bright_p,
                     speckle_filter=speckle_filter,
-                    sar_scale=sar_scale
+                    sar_scale=sar_scale,
+                    fusion_mode=fusion_mode,
+                    water_sar_percentile=water_sar_p
                 )
                 
                 visual_artifacts["fused_composite_b64"] = fusion_res["fused_composite_b64"]
@@ -241,7 +246,7 @@ class SatQueryAgent:
                 trace.add_step(
                     "SPECIALIST_EXECUTION",
                     "RSOpticalSARFusionEngine",
-                    f"Executed joint optical-SAR reasoning (Opt: {opt_w}, SAR: {sar_w}, filter: {speckle_filter}, scale: {sar_scale}, double-bounce p={sar_bright_p}).",
+                    f"Executed joint optical-SAR {fusion_mode} (Opt: {opt_w}, SAR: {sar_w}, filter: {speckle_filter}, scale: {sar_scale}, db_p={sar_bright_p}, water_p={water_sar_p}).",
                     parameters=key_parameters,
                     execution_time_ms=(time.time() - t_exec) * 1000
                 )
